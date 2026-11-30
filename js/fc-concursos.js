@@ -287,6 +287,18 @@ try {
     }
     return formMail('fcs');
   }
+  // País (de /__geo del Worker) y zona horaria del navegador (minutos respecto de UTC: −180 en Argentina): con eso
+  // el pipeline elige a qué hora mandar el mail en la zona de cada usuario (prueba de horarios, fxHorarios.py)
+  async function zonaMail() {
+    var z = { o: -new Date().getTimezoneOffset() };
+    try {
+      var r = await fetch('/__geo', { cache: 'no-store', priority: 'low' });
+      var d = r.ok ? await r.json() : null;
+      if (d && /^[A-Z]{2}$/.test(d.country || '')) z.p = d.country;
+    } catch (e) {}
+    return z;
+  }
+  var zonaRevisada = false;   // los pedidos anteriores a la zona horaria la reciben una sola vez por página
   async function urlMail() {
     var a = auth();
     if (a) { var tk = await token(); return tk ? DB + '/mailg/' + a.uid + '.json?auth=' + encodeURIComponent(tk) : null; }
@@ -304,14 +316,20 @@ try {
       else if (j && j.m) v = (j.c ? 'k:ok:' : 'k:p:') + String(j.m).toLowerCase();
       if (v) lsSet(K_MAIL, v); else lsDel(K_MAIL);
       if (v !== antes) pintar();
+      if (v && j && typeof j.o !== 'number' && !zonaRevisada) {
+        zonaRevisada = true;
+        var z0 = await zonaMail(), url2 = await urlMail();
+        if (url2 && sigueIgual(id0)) await fetch(url2, { method: 'PATCH', body: JSON.stringify(z0) });
+      }
     } catch (e) {}
   }
   async function activarMail(correo, newsletter) {
     var a = auth(), nl = !!newsletter;
     try {
       var url = await urlMail(); if (!url) throw new Error('sin destino');
+      var z = await zonaMail();
       if (a) {
-        var r = await fetch(url, { method: 'PUT', body: JSON.stringify({ ok: true, n: nl, t: { '.sv': 'timestamp' } }) });
+        var r = await fetch(url, { method: 'PUT', body: JSON.stringify({ ok: true, n: nl, t: { '.sv': 'timestamp' }, p: z.p, o: z.o }) });
         if (!r.ok) throw new Error('mailg');
         lsSet(K_MAIL, 'g');
         medir('mail_activado', { via: 'google', newsletter: nl ? '1' : '0' });
@@ -319,7 +337,7 @@ try {
       } else {
         correo = String(correo || '').trim().toLowerCase();
         if (!MAIL_OK.test(correo) || correo.length > 120) { toast('Revis\u00e1 el correo: no parece v\u00e1lido.', 'warning'); return false; }
-        var r2 = await fetch(url, { method: 'PATCH', body: JSON.stringify({ m: correo, n: nl, t: { '.sv': 'timestamp' } }) });
+        var r2 = await fetch(url, { method: 'PATCH', body: JSON.stringify({ m: correo, n: nl, t: { '.sv': 'timestamp' }, p: z.p, o: z.o }) });
         if (!r2.ok) throw new Error('mailk');
         lsSet(K_MAIL, 'k:p:' + correo);
         medir('mail_activado', { via: 'codigo', newsletter: nl ? '1' : '0' });
