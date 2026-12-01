@@ -437,6 +437,7 @@ try {
   if (fm && new Date(+fm[3], +fm[2] - 1, +fm[1], 23, 59) < new Date()) return;   // concurso cerrado
 
   function nombreConcurso() {
+    if (ag && ag.getAttribute('data-nombre')) return ag.getAttribute('data-nombre');
     var h1 = document.querySelector('h1');
     var t = (h1 && h1.textContent.trim()) || document.title;
     return t.split(' · ')[0].split(' | ')[0].trim();
@@ -445,14 +446,30 @@ try {
   function mostrarBoton(guia) {
     var ref = document.querySelector('.recuadro-concurso');
     if (!ref || document.getElementById('fc-envio-cta')) return;
+    if (!document.getElementById('fc-envio-cta-css')) {
+      // Misma estética que los botones del recuadro de datos (tema y noncritical.css), claro y oscuro
+      var st = document.createElement('style');
+      st.id = 'fc-envio-cta-css';
+      st.textContent =
+        '#fc-envio-cta{margin:-6px 0 15px}' +
+        '#fc-envio-cta button{width:100%;display:flex;align-items:center;justify-content:center;gap:8px;background:#fff;color:#a80000;' +
+        'border:1px solid #a80000;border-radius:6px;padding:9px 12px;font:700 11px/1.2 "Open Sans",sans-serif;text-transform:uppercase;' +
+        'letter-spacing:.4px;cursor:pointer;-webkit-appearance:none;appearance:none;box-shadow:0 2px 8px rgba(0,0,0,.03);transition:background .15s,color .15s}' +
+        '#fc-envio-cta button i{font-size:14px;color:inherit}' +
+        '#fc-envio-cta button:hover,#fc-envio-cta button[aria-expanded="true"]{background:#a80000;color:#fff}' +
+        'body.dark-mode #fc-envio-cta button{background:#262626;color:#ff4d4d;border-color:#ff4d4d55}' +
+        'body.dark-mode #fc-envio-cta button:hover,body.dark-mode #fc-envio-cta button[aria-expanded="true"]{background:#2f2f2f;color:#ff6666}';
+      document.head.appendChild(st);
+    }
     var cta = document.createElement('div');
     cta.id = 'fc-envio-cta';
-    cta.style.margin = '10px 0';
-    cta.innerHTML = '<button type="button" style="width:100%;white-space:nowrap;"><i style="font-size:150%;" class="fa-solid fa-paper-plane" aria-hidden="true"></i> Preparar mi envío</button>';
+    cta.innerHTML = '<button type="button" aria-expanded="false"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Preparar mi envío</button>';
     ref.parentNode.insertBefore(cta, ref.nextSibling);
     var panel = null;
-    cta.querySelector('button').addEventListener('click', function () {
-      if (panel) { panel.hidden = !panel.hidden; return; }
+    var boton = cta.querySelector('button');
+    boton.addEventListener('click', function () {
+      if (panel) { panel.hidden = !panel.hidden; boton.setAttribute('aria-expanded', panel.hidden ? 'false' : 'true'); return; }
+      boton.setAttribute('aria-expanded', 'true');
       panel = document.createElement('div');
       panel.className = 'fc-envio';
       panel.textContent = 'Cargando…';

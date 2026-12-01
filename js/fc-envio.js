@@ -49,28 +49,40 @@
     if (document.getElementById('fc-envio-css')) return;
     var st = document.createElement('style'); st.id = 'fc-envio-css';
     st.textContent =
-      '.fc-envio{margin:12px 0 18px;padding:14px 16px;border:1px solid #d6d6d6;border-radius:8px;text-align:left}' +
-      '.fc-envio h3{margin:16px 0 8px;font-size:17px;font-weight:600}' +
-      '.fc-envio h3:first-of-type{margin-top:4px}' +
+      // Panel con la estética del recuadro de datos de la ficha; botones como los del recuadro (claro y oscuro)
+      '.fc-envio{margin:0 0 18px;padding:12px 16px;background:#fff;border:1px solid #eee;border-left:2px solid #a80000;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.03);text-align:left;font-size:14px;line-height:1.55}' +
+      '.fc-envio h3{margin:16px 0 8px;font-size:16px;font-weight:600}' +
+      '.fc-envio .fe-cab h3{margin:2px 0 6px}' +
       '.fc-envio .fe-cab{display:flex;justify-content:space-between;align-items:center;gap:8px}' +
-      '.fc-envio .fe-cerrar{background:none;border:0;cursor:pointer;font-size:18px;padding:4px 8px;color:inherit}' +
-      '.fc-envio ul.fe-lista{margin:6px 0 6px 0;padding:0}' +
+      '.fc-envio .fe-cerrar{background:none!important;border:0!important;cursor:pointer;font-size:18px;padding:4px 8px;color:inherit;box-shadow:none}' +
+      '.fc-envio ul.fe-lista{margin:6px 0;padding:0}' +
       '.fc-envio ul.fe-lista li{list-style:none;margin:4px 0;display:flex;gap:8px;align-items:flex-start}' +
+      '.fc-envio ul.fe-lista input[type=checkbox]{margin-top:4px;accent-color:#a80000}' +
+      '.fc-envio ul.fe-alertas{margin:6px 0;padding:0}' +
       '.fc-envio ul.fe-alertas li{list-style:disc;margin:4px 0 4px 20px}' +
       '.fc-envio .fe-ver{font-size:12px;white-space:nowrap;cursor:pointer;text-decoration:underline}' +
       '.fc-envio label.fe-campo{display:block;margin:6px 0}' +
-      '.fc-envio label.fe-campo span{display:block;font-size:13px;opacity:.8}' +
-      '.fc-envio input[type=text],.fc-envio textarea{width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid #bbb;border-radius:6px;font:inherit;background:transparent;color:inherit}' +
+      '.fc-envio label.fe-campo span{display:block;font-size:12px;opacity:.8}' +
+      '.fc-envio summary{cursor:pointer;margin:6px 0;font-weight:600}' +
+      '.fc-envio input[type=text],.fc-envio textarea{width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid #ddd;border-radius:4px;font:inherit;font-size:14px;background:#fff;color:inherit}' +
       '.fc-envio textarea{min-height:90px}' +
-      '.fc-envio .fe-bloque{border:1px dashed #c8c8c8;border-radius:6px;padding:10px 12px;margin:8px 0}' +
+      '.fc-envio .fe-bloque{border:1px solid #eee;border-radius:6px;padding:10px 12px;margin:8px 0;background:#fafafa}' +
       '.fc-envio .fe-bloque pre{white-space:pre-wrap;font:inherit;margin:6px 0}' +
-      '.fc-envio .fe-botones{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}' +
-      '.fc-envio .fe-botones button,.fc-envio .fe-botones a{font-size:13px;padding:5px 10px;cursor:pointer}' +
-      '.fc-envio .fe-botones a{display:inline-block;border:1px solid #bbb;border-radius:4px;text-decoration:none;color:inherit}' +
+      '.fc-envio .fe-botones{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}' +
+      '.fc-envio .fe-botones button,.fc-envio .fe-botones a,.fc-envio .fe-enviado{display:inline-flex;align-items:center;gap:6px;background:#fff;color:#a80000;border:1px solid #a80000;border-radius:4px;' +
+      'padding:6px 10px;font:700 10px/1.2 "Open Sans",sans-serif;text-transform:uppercase;letter-spacing:.3px;text-decoration:none;cursor:pointer;-webkit-appearance:none;appearance:none}' +
+      '.fc-envio .fe-botones button:hover,.fc-envio .fe-botones a:hover,.fc-envio .fe-enviado:hover{background:#a80000;color:#fff}' +
+      '.fc-envio .fe-enviado{margin-top:14px;width:100%;justify-content:center;padding:9px 12px;font-size:11px;border-radius:6px}' +
+      '.fc-envio .fe-enviado[disabled]{opacity:.7;cursor:default;background:#fff;color:#a80000}' +
       '.fc-envio .fe-nota{font-size:13px;opacity:.85}' +
-      '.fc-envio .fe-enviado{margin-top:14px;width:100%;padding:10px;font-size:15px;cursor:pointer}' +
       '.fc-envio-resaltado{background:rgba(255,152,0,.35);border-radius:2px}' +
-      'body.dark-mode .fc-envio{border-color:#555}body.dark-mode .fc-envio input[type=text],body.dark-mode .fc-envio textarea{border-color:#666}';
+      'body.dark-mode .fc-envio{background:#1b1b1b;color:#d6d6d6;border-color:#3a3a3a;border-left-color:#ff4d4d}' +
+      'body.dark-mode .fc-envio .fe-bloque{background:#222;border-color:#333}' +
+      'body.dark-mode .fc-envio input[type=text],body.dark-mode .fc-envio textarea{background:#262626;border-color:#444;color:#f1f1f1}' +
+      'body.dark-mode .fc-envio ul.fe-lista input[type=checkbox]{accent-color:#ff4d4d}' +
+      'body.dark-mode .fc-envio .fe-botones button,body.dark-mode .fc-envio .fe-botones a,body.dark-mode .fc-envio .fe-enviado{background:#262626;color:#ff4d4d;border-color:#ff4d4d55}' +
+      'body.dark-mode .fc-envio .fe-botones button:hover,body.dark-mode .fc-envio .fe-botones a:hover,body.dark-mode .fc-envio .fe-enviado:hover{background:#2f2f2f;color:#ff6666}' +
+      'body.dark-mode .fc-envio .fe-enviado[disabled]{background:#262626;color:#ff4d4d}';
     document.head.appendChild(st);
   }
 
@@ -177,7 +189,7 @@
   }
   function textoDeclaracion(a, c, nombreConcurso) {
     return 'DECLARACIÓN\n\nYo, ' + (a.nombre || '__________') + ', con documento ' + (a.documento || '__________') +
-      ', declaro que la obra «' + (c.titulo || '__________') + '», que presento al ' + nombreConcurso +
+      ', declaro que la obra «' + (c.titulo || '__________') + '», que presento en «' + nombreConcurso + '»' +
       ', es original e inédita, de mi autoría, y que cumple las condiciones establecidas en las bases.\n\n' +
       'Lugar y fecha: __________\n\nFirma: __________\n\n' +
       '(Modelo genérico: si las bases piden declarar otras cosas —que no fue premiada, que no está pendiente de fallo, que no usaste inteligencia artificial, la cesión de derechos—, agregalas con sus palabras.)';
@@ -435,7 +447,7 @@
       (g.destinos || []).forEach(function (d, i) {
         if (d.via === 'email' || /@/.test(d.valor)) {
           var asunto = val(g.asunto) || nombreConcurso;
-          var cuerpo = 'Hola:\n\nEnvío mi obra «' + (c.titulo || '[título]') + '» para participar en el ' + nombreConcurso + '.' +
+          var cuerpo = 'Hola:\n\nEnvío mi obra «' + (c.titulo || '[título]') + '» para participar en «' + nombreConcurso + '».' +
             (anon === 'plica' ? '\nAdjunto la obra y la plica en archivos separados.' : '\nAdjunto la obra.') +
             '\n\nSaludos.' + (anon === 'con_nombre' && a.nombre ? '\n' + a.nombre : '') + MARCA_MAIL;
           n++;
