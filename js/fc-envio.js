@@ -413,6 +413,14 @@
 
     cont.innerHTML = h.join('');
     pintarSalida(g, cont, nombreConcurso);
+    try {   // si ya estaba en "Ya participé", el botón lo muestra
+      var idYa = idConcurso(info);
+      if (idYa && typeof getEstado === 'function' && getEstado(idYa) === 2) {
+        var bYa = cont.querySelector('[data-fe="enviado"]');
+        bYa.disabled = true;
+        bYa.innerHTML = '<i class="fa-solid fa-check" aria-hidden="true"></i> Guardado en "Ya participé"';
+      }
+    } catch (e) {}
 
     // eventos (delegados)
     cont.addEventListener('click', function (e) {
@@ -502,17 +510,30 @@
     }
   }
 
+  // ID del concurso para "Ya participé": el que resolvió la ficha (fc-core), o el de los íconos de arriba
+  function idConcurso(info) {
+    if (info.pageId) return info.pageId;
+    if (typeof obtenerPageIdActual === 'function') { var x = obtenerPageIdActual(); if (x) return x; }
+    var el = document.querySelector('#acciones-concurso-individual [onclick*="togglePartIndividual"]');
+    var m = el && /togglePartIndividual\('(\d+)'\)/.exec(el.getAttribute('onclick') || '');
+    return m ? m[1] : '';
+  }
+
   function yaEnviado(slug, info, btn) {
     var c = lsGet(LS_CONC + slug) || {};
-    var id = info.pageId;
-    if (id) {
-      try { if (c.titulo && !localStorage.getItem('fctxt_' + id)) localStorage.setItem('fctxt_' + id, c.titulo); } catch (e) {}
-      if (typeof getEstado === 'function' && typeof togglePartIndividual === 'function' && getEstado(id) !== 2) togglePartIndividual(id);
-      else toast('Ya estaba marcado como enviado');
+    var id = idConcurso(info);
+    if (!id || typeof getEstado !== 'function' || typeof togglePartIndividual !== 'function') {
+      toast('No pudimos anotarlo: usá el botón ✓ de arriba');
+      return;
     }
-    btn.disabled = true;
-    btn.innerHTML = '<i class="fa-solid fa-check" aria-hidden="true"></i> Anotado en "Ya participé"';
-    medir('envio_enviado', {});
+    try { if (c.titulo && !localStorage.getItem('fctxt_' + id)) localStorage.setItem('fctxt_' + id, c.titulo); } catch (e) {}
+    if (getEstado(id) !== 2) togglePartIndividual(id);   // mismo camino que el ✓ de la ficha: estado, me gusta, respaldo y nube
+    else toast('Ya estaba en "Ya participé"');
+    if (getEstado(id) === 2) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-check" aria-hidden="true"></i> Guardado en "Ya participé"';
+      medir('envio_enviado', {});
+    }
   }
 
   window.fcEnvio = { render: render, docx: docx, pdf: pdf, nombreArchivo: nombreArchivo };
