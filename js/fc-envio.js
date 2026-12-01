@@ -215,7 +215,7 @@
 
     h.push('<div class="fe-cab"><h3>Preparar mi envío</h3><button type="button" class="fe-cerrar" data-fe="cerrar" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button></div>');
     h.push('<div class="alert alert-info"><b><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Guía automática, no oficial.</b> ' +
-      'La armamos con inteligencia artificial a partir de las bases y la revisamos con reglas automáticas, pero puede tener errores u omisiones. ' +
+      'La armamos a partir de las bases, pero puede tener errores u omisiones. ' +
       '<b>Lo único que vale son las bases oficiales</b>: leelas completas antes de enviar. Finales Cerrados no organiza este concurso ni recibe obras.' +
       '<br><span class="fe-nota">Los datos que cargues acá quedan guardados solo en este navegador; no se envían a Finales Cerrados.</span></div>');
 
