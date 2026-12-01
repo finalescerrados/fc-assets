@@ -104,22 +104,30 @@
 
   // ---------- "ver en las bases" ----------
   function verEnBases(cita) {
-    var c = norm(cita).slice(0, 80);
+    var c = norm(cita).slice(0, 60);
     if (c.length < 12) return;
     var h2 = Array.prototype.find.call(document.querySelectorAll('h2'), function (x) { return /^\s*BASES\s*$/i.test(x.textContent); });
-    var nodos = document.querySelectorAll('.post-body p, .post-body li, .post-body td, .entry-content p, .entry-content li, article p, article li');
-    for (var i = 0; i < nodos.length; i++) {
-      if (h2 && !(h2.compareDocumentPosition(nodos[i]) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
-      if (norm(nodos[i].textContent).indexOf(c.slice(0, 50)) !== -1) {
-        var n = nodos[i];
-        n.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        n.classList.add('fc-envio-resaltado');
-        setTimeout(function () { n.classList.remove('fc-envio-resaltado'); }, 3500);
-        medir('envio_ver_bases', {});
-        return;
-      }
+    var raiz = h2 ? h2.parentNode : (document.querySelector('.post-body, .entry-content') || document.body);
+    // Las bases pueden venir en <p>, en <li> o como texto suelto con <br>: se recorren los nodos de texto
+    var w = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT, null), nodos = [], partes = [], pos = 0, t;
+    while ((t = w.nextNode())) {
+      if (h2 && !(h2.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
+      if (t.parentNode.closest && t.parentNode.closest('.fc-envio, script, style')) continue;
+      var n = norm(t.nodeValue);
+      if (!n) continue;
+      nodos.push({ nodo: t, ini: pos }); partes.push(n); pos += n.length + 1;
     }
-    if (h2) h2.scrollIntoView({ behavior: 'smooth' });
+    var todo = partes.join(' '), k = todo.indexOf(c.slice(0, 40));
+    if (k < 0) { if (h2) h2.scrollIntoView({ behavior: 'smooth' }); return; }
+    var elegido = nodos[0];
+    for (var i = 0; i < nodos.length && nodos[i].ini <= k; i++) elegido = nodos[i];
+    var span = document.createElement('span');
+    span.className = 'fc-envio-resaltado';
+    elegido.nodo.parentNode.insertBefore(span, elegido.nodo);
+    span.appendChild(elegido.nodo);
+    span.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setTimeout(function () { if (span.parentNode) { span.parentNode.insertBefore(elegido.nodo, span); span.remove(); } }, 3500);
+    medir('envio_ver_bases', {});
   }
 
   // ---------- datos del autor ----------
