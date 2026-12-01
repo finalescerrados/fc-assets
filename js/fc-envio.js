@@ -74,7 +74,7 @@
       '.fc-envio .fe-botones button:hover,.fc-envio .fe-botones a:hover,.fc-envio .fe-enviado:hover{background:#a80000;color:#fff}' +
       '.fc-envio .fe-enviado{margin-top:14px;width:100%;justify-content:center;padding:9px 12px;font-size:11px;border-radius:6px}' +
       '.fc-envio .fe-enviado[disabled]{opacity:.7;cursor:default;background:#fff;color:#a80000}' +
-      '.fc-envio .fe-nota{font-size:13px;opacity:.85}' +
+      '.fc-envio .fe-nota,.fc-envio p.fe-nota{font-size:13px!important;line-height:1.5!important;margin:6px 0!important;opacity:.85}' +
       '.fc-envio-resaltado{background:rgba(255,152,0,.35);border-radius:2px}' +
       'body.dark-mode .fc-envio{background:#1b1b1b;color:#d6d6d6;border-color:#3a3a3a;border-left-color:#ff4d4d}' +
       'body.dark-mode .fc-envio .fe-bloque{background:#222;border-color:#333}' +
