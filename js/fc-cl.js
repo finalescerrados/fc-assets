@@ -1,5 +1,5 @@
 /*! finalescerrados.com · fc-cl.js · fc-assets v10.18 · bloques propios de las fichas /p/cl-.
-   Cada sentencia ejecutable va en su propio try/catch: si un bloque falla, los demás siguen corriendo. */
+   Bloque 4 (2026-11-30): botón "Preparar mi envío". Cada sentencia ejecutable va en su propio try/catch: si un bloque falla, los demás siguen corriendo. */
 
 /* ── bloque 1/3 · PÁGINAS RELACIONADAS (p/cl-) ── */
 //
@@ -416,6 +416,71 @@ try {
   }
 })();
 } catch (e) { console.error('[fc-cl.js bloque 3]', e); }
+//
+
+/* ── bloque 4 · PREPARAR MI ENVÍO (2026-11-30) ──
+   Si la ficha tiene guía (la arma fxEnvio.py y la sirve el Worker v42 en /envio/<slug>.json) y el concurso
+   no cerró, muestra el botón debajo del recuadro de datos. El panel (fc-envio.js) se baja recién al tocarlo. */
+try {
+(function () {
+  'use strict';
+  var m = location.pathname.match(/^\/p\/(cl-[a-z0-9_-]+)\.html$/);
+  if (!m) return;
+  var slug = m[1];
+  var miSrc = (document.currentScript && document.currentScript.src) || '';
+  var srcPanel = miSrc ? miSrc.replace(/fc-cl(\.min)?\.js(\?.*)?$/, 'fc-envio$1.js') : '';
+  if (!srcPanel || srcPanel === miSrc) return;
+
+  var ag = document.querySelector('.link-agendar[data-fecha]');
+  var fecha = ag ? ag.getAttribute('data-fecha') : '';
+  var fm = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(fecha || '');
+  if (fm && new Date(+fm[3], +fm[2] - 1, +fm[1], 23, 59) < new Date()) return;   // concurso cerrado
+
+  function nombreConcurso() {
+    var h1 = document.querySelector('h1');
+    var t = (h1 && h1.textContent.trim()) || document.title;
+    return t.split(' · ')[0].split(' | ')[0].trim();
+  }
+
+  function mostrarBoton(guia) {
+    var ref = document.querySelector('.recuadro-concurso');
+    if (!ref || document.getElementById('fc-envio-cta')) return;
+    var cta = document.createElement('div');
+    cta.id = 'fc-envio-cta';
+    cta.style.margin = '10px 0';
+    cta.innerHTML = '<button type="button" style="width:100%;white-space:nowrap;"><i style="font-size:150%;" class="fa-solid fa-paper-plane" aria-hidden="true"></i> Preparar mi envío</button>';
+    ref.parentNode.insertBefore(cta, ref.nextSibling);
+    var panel = null;
+    cta.querySelector('button').addEventListener('click', function () {
+      if (panel) { panel.hidden = !panel.hidden; return; }
+      panel = document.createElement('div');
+      panel.className = 'fc-envio';
+      panel.textContent = 'Cargando…';
+      cta.parentNode.insertBefore(panel, cta.nextSibling);
+      var info = { nombre: nombreConcurso(), fecha: fecha,
+                   pageId: typeof obtenerPageIdActual === 'function' ? (obtenerPageIdActual() || '') : '' };
+      var abrir = function () {
+        try { window.fcEnvio.render(guia, slug, panel, info); }
+        catch (e) { panel.textContent = 'No se pudo abrir la guía. Revisá las bases más abajo.'; console.error('[fc-envio]', e); }
+      };
+      if (window.fcEnvio) { abrir(); return; }
+      var sc = document.createElement('script');
+      sc.src = srcPanel;
+      sc.onload = abrir;
+      sc.onerror = function () { panel.textContent = 'No se pudo cargar la guía. Revisá las bases más abajo.'; };
+      document.body.appendChild(sc);
+    });
+  }
+
+  var pedir = function () {
+    fetch('/envio/' + slug + '.json', { credentials: 'omit' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (g) { if (g && g.v === 1 && !g.vacio) mostrarBoton(g); })
+      .catch(function () {});
+  };
+  if (typeof idle === 'function') idle(pedir); else setTimeout(pedir, 1500);
+})();
+} catch (e) { console.error('[fc-cl.js bloque 4]', e); }
 //
 
 /* ── clics que llegaron antes de que cargara este archivo (los guarda el stub inline del tema) ── */
