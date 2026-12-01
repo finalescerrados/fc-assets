@@ -69,7 +69,7 @@
       '.fc-envio .fe-botones a{display:inline-block;border:1px solid #bbb;border-radius:4px;text-decoration:none;color:inherit}' +
       '.fc-envio .fe-nota{font-size:13px;opacity:.85}' +
       '.fc-envio .fe-enviado{margin-top:14px;width:100%;padding:10px;font-size:15px;cursor:pointer}' +
-      '.fc-envio-resaltado{outline:3px solid #ff9800;outline-offset:2px;transition:outline-color 2s}' +
+      '.fc-envio-resaltado{background:rgba(255,152,0,.35);border-radius:2px}' +
       'body.dark-mode .fc-envio{border-color:#555}body.dark-mode .fc-envio input[type=text],body.dark-mode .fc-envio textarea{border-color:#666}';
     document.head.appendChild(st);
   }
@@ -119,14 +119,20 @@
     }
     var todo = partes.join(' '), k = todo.indexOf(c.slice(0, 40));
     if (k < 0) { if (h2) h2.scrollIntoView({ behavior: 'smooth' }); return; }
-    var elegido = nodos[0];
-    for (var i = 0; i < nodos.length && nodos[i].ini <= k; i++) elegido = nodos[i];
-    var span = document.createElement('span');
-    span.className = 'fc-envio-resaltado';
-    elegido.nodo.parentNode.insertBefore(span, elegido.nodo);
-    span.appendChild(elegido.nodo);
-    span.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    setTimeout(function () { if (span.parentNode) { span.parentNode.insertBefore(elegido.nodo, span); span.remove(); } }, 3500);
+    var desde = 0, hasta = k + norm(cita).length;
+    for (var i = 0; i < nodos.length && nodos[i].ini <= k; i++) desde = i;
+    var spans = [];
+    for (var j = desde; j < nodos.length && nodos[j].ini < hasta; j++) {   // todos los nodos que cubre la cita
+      var sp = document.createElement('span');
+      sp.className = 'fc-envio-resaltado';
+      nodos[j].nodo.parentNode.insertBefore(sp, nodos[j].nodo);
+      sp.appendChild(nodos[j].nodo);
+      spans.push(sp);
+    }
+    if (spans[0]) spans[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setTimeout(function () {
+      spans.forEach(function (sp) { if (sp.parentNode) { while (sp.firstChild) sp.parentNode.insertBefore(sp.firstChild, sp); sp.remove(); } });
+    }, 3500);
     medir('envio_ver_bases', {});
   }
 
