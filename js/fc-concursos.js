@@ -1,4 +1,4 @@
-/*! finalescerrados.com · fc-concursos.js · fc-assets v10.46 · sincronización de favoritos (Firebase) y relacionados de los listados.
+/*! finalescerrados.com · fc-concursos.js · fc-assets v10.52 · sincronización de favoritos (Firebase) y relacionados de los listados.
    Cada sentencia ejecutable va en su propio try/catch: si un bloque falla, los demás siguen corriendo. */
 
 /* ── bloque 1/2 · sincronización de favoritos con Firebase (fcSync) ── */
@@ -48,6 +48,7 @@ try {
   // cargó, el pedido queda en la cola OneSignalDeferred y corre cuando llegue el SDK.
   var K_OS = 'fc_os_ext', K_OS_OFF = 'fc_os_off';
   var K_PREFC = 'fc_os_prefc';   // copia local de la etiqueta pref_concursos ('1' / '0'; sin valor = no la tiene)
+  var sinSuscripcion = false;   // permiso dado, pero OneSignal no tiene suscripción de este navegador: no le llega nada (reofrecerAvisos)
   var avisoPend = false;   // tocó "Avisarme" sin estar sincronizado: falta elegir Google o código
   function identidad() { var a = auth(), c = codigo(); return a ? 'g:' + a.uid : (c ? 'k:' + c : ''); }
   // Las tareas de la cola pueden correr segundos después (esperan a que cargue OneSignal). Si para entonces el
@@ -176,7 +177,7 @@ try {
     if (esIOSsinApp()) return 'ios';
     if (!('Notification' in window) || !('serviceWorker' in navigator)) return 'nosoporta';
     if (Notification.permission === 'denied') return 'bloqueado';
-    if (vinculado() && Notification.permission === 'granted' && ls(K_OS_OFF) !== '1') return ls(K_PREFC) === '0' ? 'sinconcursos' : 'activo';
+    if (vinculado() && Notification.permission === 'granted' && ls(K_OS_OFF) !== '1' && !sinSuscripcion) return ls(K_PREFC) === '0' ? 'sinconcursos' : 'activo';
     return 'inactivo';
   }
   function htmlAvisos() {
@@ -237,6 +238,7 @@ try {
   // vale cuando el usuario confirma desde el mail que manda el Worker (/__mailconf) y el Worker anota la firma (c).
   // El pipeline (ConcursosNotificarFavoritos.py) manda por mail los avisos a quien no recibe el push.
   var K_MAIL = 'fc_mail';   // copia local: 'g' (Google, activo) | 'k:p:<correo>' (sin confirmar) | 'k:ok:<correo>'
+  var K_MAIL_OFF = 'fc_mail_off';   // '1' = pidió dejar de recibirlos: no se le vuelve a ofrecer solo (el recuadro lo sigue mostrando)
   var MAIL_OK = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
   var verMail = false;      // toc\u00f3 "\u00bfPrefer\u00eds por mail?" en el recuadro
   function mailLocal() { return ls(K_MAIL) || ''; }
@@ -314,7 +316,8 @@ try {
       var j = await r.json(), antes = mailLocal(), v = '';
       if (auth()) v = (j && j.ok === true) ? 'g' : '';
       else if (j && j.m) v = (j.c ? 'k:ok:' : 'k:p:') + String(j.m).toLowerCase();
-      if (v) lsSet(K_MAIL, v); else lsDel(K_MAIL);
+      if (v) { lsSet(K_MAIL, v); lsDel(K_MAIL_OFF); } else lsDel(K_MAIL);
+      if (auth() && j && j.ok === false) lsSet(K_MAIL_OFF, '1');   // lo apagó, acá o en otro dispositivo
       if (v !== antes) pintar();
       if (v && j && typeof j.o !== 'number' && !zonaRevisada) {
         zonaRevisada = true;
@@ -344,6 +347,7 @@ try {
         if (await pedirConfirmacion()) toast('Te mandamos un mail a ' + correo + '. Confirmalo para empezar a recibir los avisos.');
         refrescarMail();   // si ese correo ya estaba confirmado, queda activo
       }
+      lsDel(K_MAIL_OFF); lsDel(K_REOF_N);
       pintar();
       return true;
     } catch (e) {
@@ -373,7 +377,7 @@ try {
       var g = !!auth(), url = await urlMail(); if (!url) throw new Error('sin destino');
       var r = await fetch(url, g ? { method: 'PUT', body: JSON.stringify({ ok: false, t: { '.sv': 'timestamp' } }) } : { method: 'DELETE' });
       if (!r.ok) throw new Error('mail');
-      lsDel(K_MAIL);
+      lsDel(K_MAIL); lsSet(K_MAIL_OFF, '1');
       medir('mail_desactivado', {});
       toast('Listo: no te vamos a mandar avisos por mail.');
       pintar();
@@ -396,7 +400,7 @@ try {
     } catch (e) { permiso = Notification.permission; }
     if (antes === 'default') medir('avisos_permiso', { resultado: permiso });   // solo cuando de verdad se mostró el cartel
     if (permiso !== 'granted') return permiso;
-    lsDel(K_OS_OFF);
+    lsDel(K_OS_OFF); lsDel(K_REOF_N); sinSuscripcion = false;
     try { sessionStorage.removeItem(K_OS); } catch (e) {}
     osCola(function (OneSignal) {
       var ps = OneSignal.User && OneSignal.User.PushSubscription;
@@ -608,7 +612,7 @@ try {
   function empezarDeCero() { lsDel(K_SNAP); lsDel(K_PEND); }
 
   function desvincular(silencioso) {
-    lsDel(K_AUTH); lsDel(K_COD); lsDel(K_SNAP); lsDel(K_PEND); lsDel(K_PREFC); lsDel(K_MAIL);
+    lsDel(K_AUTH); lsDel(K_COD); lsDel(K_SNAP); lsDel(K_PEND); lsDel(K_PREFC); lsDel(K_MAIL); lsDel(K_MAIL_OFF); lsDel(K_REOF_N);
     try { sessionStorage.removeItem('fc_inv_ses'); } catch (e) {}   // si vuelve a guardar algo, se le ofrece de nuevo
     osDesvincular();
     if (!silencioso) toast('Este dispositivo dejó de sincronizar. Tus concursos siguen guardados acá.');
@@ -784,6 +788,7 @@ try {
         else if (acc === 'avisarsync') avisarYGuardar();
         else if (acc === 'sologuardar') { avisoPend = false; mostrarGuardar(c.getAttribute('data-motivo') === 'participe'); }
         else if (acc === 'avisocod') { avisoPend = false; vincularCodigo(nuevoCodigo(), 'aviso'); }
+        else if (acc === 'pormail') mostrarMail(c.getAttribute('data-motivo') === 'participe', 'elegido');
         else if (acc === 'mail') { activarMail(null, quiereNewsletter(c)).then(function (ok) { if (ok) cerrarInvitacion(); }); }
       });
       document.body.appendChild(c);
@@ -806,7 +811,9 @@ try {
   }
   // modo 'pedir': todavía no respondió el permiso; 'guardar': ya lo concedió, solo se eligen las etiquetas.
   // titulo (opcional): reemplaza "¡Listo, tus concursos están en la nube!" (lo usa el pedido al guardar algo ya sincronizado)
-  function mostrarPreferencias(modo, blogActual, titulo) {
+  // op (opcional, reofrecerAvisos): texto = reemplaza la bajada; mail = suma "Prefiero por mail"
+  function mostrarPreferencias(modo, blogActual, titulo, op) {
+    op = op || {};
     var guardar = modo === 'guardar', blogOn = String(blogActual) !== '0';
     var chk = function (tag, txt, sub, fijo) {   // fijo: marcado y sin poder desmarcar (es el motivo de sincronizar)
       var on = fijo || tag !== 'pref_blog' || blogOn;
@@ -814,14 +821,15 @@ try {
     };
     tarjeta(X_CERRAR
       + cabecera(ICO_CAMPANA, titulo || '¡Listo, tus concursos están en la nube!',
-        guardar ? 'Ya tenés los avisos activados. ¿Qué querés recibir?'
+        op.texto ? op.texto : guardar ? 'Ya tenés los avisos activados. ¿Qué querés recibir?'
           : (titulo ? 'Tu lista ya está en la nube. ¿Qué querés que te avisemos?' : '¿Qué querés que te avisemos?'))
       + '<div class="fc-inv-ops">'
       + chk('pref_concursos', 'Concursos:', 'tus favoritos antes del cierre y los resultados de donde participaste', true)
       + chk('pref_blog', 'Blog:', 'artículos nuevos')
       + '</div>'
       + '<button type="button" class="fc-inv-btn" data-inv="' + (guardar ? 'guardar' : 'avisos') + '">' + (guardar ? 'Guardar' : 'Activar avisos') + '</button>'
-      + '<div class="fc-inv-pie fc-inv-pie-der"><button type="button" data-inv="cerrar">Ahora no</button></div>',
+      + '<div class="fc-inv-pie' + (op.mail ? '"><button type="button" data-inv="pormail">Prefiero por mail</button>' : ' fc-inv-pie-der">')
+      + '<button type="button" data-inv="cerrar">Ahora no</button></div>',
       guardar ? 'preferencias_guardar' : 'preferencias');
   }
   function tagsDeTarjeta(c) {
@@ -846,6 +854,10 @@ try {
     var c = document.getElementById('fc-inv'); if (!c) return;
     var tags = tagsDeTarjeta(c);
     var permiso = await pedirPermiso();
+    // Al volver a ofrecer: si bloqueó las notificaciones, queda el mail
+    if (permiso === 'denied' && c.getAttribute('data-reof') === '1' && ofrecibleMail() && document.getElementById('fc-inv')) {
+      pintar(); mostrarMail(c.getAttribute('data-motivo') === 'participe', 'reoferta'); return;
+    }
     if (permiso !== 'granted') {
       cerrarInvitacion();
       if (permiso === 'denied') toast('El navegador bloqueó los avisos. Podés habilitarlos desde el candado de la barra de direcciones.', 'warning');
@@ -864,6 +876,7 @@ try {
   // pide el permiso y después se elige Google o código. Si no puede (iPhone sin la web instalada, bloqueado, ya
   // concedido o sin soporte), la tarjeta de siempre: guardar en la nube con Google.
   // Ya sincronizado y sin haber respondido nunca el permiso: la tarjeta de avisos, como mucho una vez cada 7 días.
+  var K_REOF_N = 'fc_av_reof_n';   // veces seguidas que se volvió a ofrecer sin que activara nada (reofrecerAvisos)
   var K_AVREP = 'fc_av_rep_ts', AVREP_MS = 7 * 86400000;
   function invitar(estadoNuevo) {
     if (sesion(K_INV) || document.getElementById('fc-inv')) return;
@@ -916,15 +929,76 @@ try {
   }
   var ICO_SOBRE = '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>';
   // Tarjeta de avisos por mail: para quien ya sincroniza y no puede recibir notificaciones en este navegador
-  function mostrarMail(part) {
+  // via: 'elegido' (tocó "Prefiero por mail": el navegador sí puede) o 'reoferta' (reofrecerAvisos); vacío = al guardar algo
+  function mostrarMail(part, via) {
     var c = tarjeta(X_CERRAR
-      + cabecera(ICO_SOBRE, part ? '\u00bfTe avisamos por mail cuando salga el resultado?' : '\u00bfTe avisamos por mail antes de que cierre?',
-        'En este navegador no podemos mandarte notificaciones, pero te mandamos los mismos avisos por mail: antes del cierre de tus favoritos y cuando salgan tus resultados.'
+      + cabecera(ICO_SOBRE, via ? '\u00bfTe avisamos por mail ' + cuandoAvisa(part) + '?' : part ? '\u00bfTe avisamos por mail cuando salga el resultado?' : '\u00bfTe avisamos por mail antes de que cierre?',
+        (via === 'elegido' ? 'Te escribimos' : 'En este navegador no podemos mandarte notificaciones, pero te mandamos los mismos avisos por mail:') + ' antes del cierre de tus favoritos y cuando salgan tus resultados.'
         + (auth() ? '' : ' Te vamos a pedir que confirmes el correo.'))
       + '<div class="fc-inv-ops">' + formMail('inv') + '</div>'
       + '<div class="fc-inv-pie fc-inv-pie-der"><button type="button" data-inv="cerrar">Ahora no</button></div>', 'mail');
     c.setAttribute('data-motivo', part ? 'participe' : 'favorito');
-    medir('sync_tarjeta', { tipo: 'mail', motivo: part ? 'participe' : 'favorito' });
+    medir('sync_tarjeta', { tipo: 'mail', motivo: via || (part ? 'participe' : 'favorito') });
+  }
+
+  // ---------- Volver a ofrecer los avisos al entrar a Mis favoritos ----------
+  // Para quien ya sincroniza y no tiene ningún canal: ni push ni mail (la mayoría de las listas, según el pipeline).
+  // · Nunca respondió el permiso, o lo dio y OneSignal no tiene la suscripción → tarjeta de avisos, con salida al mail.
+  // · Bloqueadas, iPhone sin la web instalada o sin soporte → tarjeta de mail.
+  // No se le ofrece a quien tocó "Dejar de avisarme", eligió recibir solo el blog o ya recibe el mail. El mail tampoco
+  // a quien lo apagó. Espera desde la última tarjeta (fc_av_rep_ts, la misma de invitar): 7 días, y se duplica cada vez
+  // que se mostró sin que activara nada (7, 14, 28 y 56 días como máximo).
+  function cuandoAvisa(part) { return part ? 'cuando salgan tus resultados' : 'antes de que cierren tus favoritos'; }
+  function ofrecibleMail() { return !mailActivo() && !mailPend() && ls(K_MAIL_OFF) !== '1'; }
+  function tocaReofrecer() {
+    if (!document.getElementById('fc-sync-box') || !vinculado() || !hayGuardados()) return false;
+    if (sesion(K_INV) || document.getElementById('fc-inv')) return false;
+    if (mailActivo() || mailPend() || ls(K_OS_OFF) === '1') return false;
+    var n = Math.min(parseInt(ls(K_REOF_N) || '0', 10) || 0, 4), ult = parseInt(ls(K_AVREP) || '0', 10) || 0;
+    return Date.now() - ult >= AVREP_MS * Math.pow(2, Math.max(0, n - 1));
+  }
+  function reofrecerAvisos() {
+    if (!tocaReofrecer()) return;
+    if (puedePedirAvisos()) { mostrarReoferta(false); return; }
+    if (avisosConcedidos()) { revisarSuscripcion(); return; }
+    if (ofrecibleMail()) mostrarReoferta(true);
+  }
+  // Con el permiso dado hay que preguntarle a OneSignal: login() recién funciona con el SDK iniciado (osCola reintenta)
+  // y al terminar ya se sabe si hay suscripción. Se mira dos veces por si la está creando en ese momento.
+  async function revisarSuscripcion() {
+    try {
+      var ext = await idExterno(); if (!ext) return;
+      var id0 = identidad();
+      var recibe = function (OneSignal) { var ps = OneSignal.User && OneSignal.User.PushSubscription; return !!(ps && ps.optedIn && ps.token); };
+      osCola(function (OneSignal) {
+        if (!sigueIgual(id0)) return;
+        return osLogin(OneSignal, ext).then(function (t) {
+          if (recibe(OneSignal) || String(t.pref_concursos) === '0') return;
+          setTimeout(function () {
+            if (!sigueIgual(id0) || recibe(OneSignal) || !avisosConcedidos()) return;
+            if (!(OneSignal.Notifications && OneSignal.Notifications.permission === true)) return;   // SDK sin iniciar: no se puede afirmar nada
+            sinSuscripcion = true;
+            pintar();   // el recuadro decía "Avisos activados"
+            if (tocaReofrecer()) mostrarReoferta(false, t.pref_blog);
+          }, 5000);
+        });
+      });
+    } catch (e) {}
+  }
+  function mostrarReoferta(porMail, blog) {
+    var part = !hayFavoritos();   // solo tiene "ya participé": lo que le importa es el resultado
+    marcarSesion(K_INV);
+    lsSet(K_AVREP, String(Date.now()));
+    lsSet(K_REOF_N, String((parseInt(ls(K_REOF_N) || '0', 10) || 0) + 1));
+    if (porMail) { mostrarMail(part, 'reoferta'); return; }
+    mostrarPreferencias('pedir', blog, sinSuscripcion ? 'Tus avisos no te están llegando' : '¿Te avisamos ' + cuandoAvisa(part) + '?', {
+      mail: ofrecibleMail(),
+      texto: sinSuscripcion ? 'Las notificaciones de este navegador quedaron desactivadas. ¿Las volvemos a activar?' : ''
+    });
+    var c = document.getElementById('fc-inv');
+    c.setAttribute('data-tipo', 'avisos'); c.setAttribute('data-reof', '1');
+    c.setAttribute('data-motivo', part ? 'participe' : 'favorito');
+    medir('sync_tarjeta', { tipo: 'avisos', motivo: 'reoferta' });
   }
   // "Avisarme" de la tarjeta: el permiso se pide en el clic; con el sí, falta elegir dónde guardar la lista.
   async function avisarYGuardar() {
@@ -1091,7 +1165,11 @@ try {
       else if (c && c !== codigo()) { vincularCodigo(c, false); return; }
     }
     pintar();
-    if (vinculado()) { sincronizar(); osVincular(); refrescarMail(); }
+    if (vinculado()) {
+      osVincular();
+      // con la lista y el estado del mail al día (otro dispositivo pudo cambiarlos), se ve si no tiene ningún aviso
+      Promise.all([sincronizar(), refrescarMail()]).then(function () { setTimeout(reofrecerAvisos, 1200); });
+    }
     else oneTap();
     medirEstado();
   }
@@ -1132,7 +1210,7 @@ try {
     vinculado: vinculado, invitar: invitar, botonGoogle: montarBotonGoogle,
     estadoAvisos: estadoAvisos, ofrecerAvisos: ofrecerAvisos,
     // true si a este usuario le va a llegar el aviso de resultados (push con concursos activo, o mail confirmado)
-    avisaResultados: function () { return vinculado() && ((avisosConcedidos() && ls(K_PREFC) !== '0') || mailActivo()); }
+    avisaResultados: function () { return vinculado() && ((avisosConcedidos() && !sinSuscripcion && ls(K_PREFC) !== '0') || mailActivo()); }
   };
 })();
 } catch (e) { console.error('[fc-concursos.js bloque 1]', e); }
