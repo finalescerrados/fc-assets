@@ -646,6 +646,71 @@ function togglePart(el) {
   if (teclado) reenfocar('.icon-part', id);
 }
 
+// --- Carga de las fichas guardadas ---
+// Cada ficha se pide una sola vez (la comparten la lista y las recomendaciones), de a FC_FAV_PARALELO, y queda
+// guardada FC_FAV_VIGENCIA en el navegador. Si un pedido falla, reintenta una vez y después usa la copia vieja.
+// La clave no empieza con "fav_": ese prefijo lo recorren la sincronización y el código de respaldo.
+var FC_FAV_CACHE, FC_FAV_VIGENCIA, FC_FAV_PARALELO, fcFavPedidos, fcFavCola, fcFavActivos, fcFavGuardado, fcFavGuardarT;
+if (!__fcFavoritosSkip) {
+  FC_FAV_CACHE = 'fcCacheFavs1'; FC_FAV_VIGENCIA = 12 * 3600000; FC_FAV_PARALELO = 6;
+  fcFavPedidos = {}; fcFavCola = []; fcFavActivos = 0; fcFavGuardado = null; fcFavGuardarT = null;
+}
+function fcFavLeerCache() {
+  if (fcFavGuardado) return fcFavGuardado;
+  try { fcFavGuardado = JSON.parse(localStorage.getItem(FC_FAV_CACHE) || '{}'); } catch (e) {}
+  if (!fcFavGuardado || typeof fcFavGuardado !== 'object' || Array.isArray(fcFavGuardado)) fcFavGuardado = {};
+  return fcFavGuardado;
+}
+function fcFavGuardarCache() {
+  if (fcFavGuardarT) return;
+  fcFavGuardarT = setTimeout(function () {
+    fcFavGuardarT = null;
+    var c = fcFavLeerCache();
+    try {
+      Object.keys(c).forEach(function (id) { var e = localStorage.getItem('fav_' + id); if (e !== '1' && e !== '2') delete c[id]; });
+      localStorage.setItem(FC_FAV_CACHE, JSON.stringify(c));
+    } catch (e) { try { localStorage.removeItem(FC_FAV_CACHE); } catch (e2) {} }   // sin espacio: seguir sin copia
+  }, 300);
+}
+// Copia guardada: { t: hora, n: título, l: enlace, i: id de Blogger } -> con la forma de una entrada del feed
+function fcFavDesdeCache(c) {
+  return { id: { $t: c.i }, title: { $t: c.n }, link: [{ rel: 'alternate', href: c.l }] };
+}
+function fcFavPedir(id, intento) {
+  return fetch('/feeds/pages/summary/' + encodeURIComponent(id) + '?alt=json').then(function (r) {
+    if (r.ok) return r.json();
+    var e = new Error('HTTP ' + r.status); e.definitivo = r.status === 404 || r.status === 410; throw e;
+  }).then(function (j) {
+    if (!j || !j.entry || !j.entry.id || !j.entry.title) throw new Error('respuesta sin ficha');
+    return j.entry;
+  }).catch(function (e) {
+    if (intento || e.definitivo) throw e;
+    return new Promise(function (ok) { setTimeout(ok, 1500); }).then(function () { return fcFavPedir(id, 1); });
+  });
+}
+function fcFavAvanzar() {
+  while (fcFavActivos < FC_FAV_PARALELO && fcFavCola.length) {
+    fcFavActivos++;
+    fcFavCola.shift()().then(function () { fcFavActivos--; fcFavAvanzar(); });
+  }
+}
+// Promesa con la ficha (o null si no se pudo traer). Nunca se rechaza.
+function fcFavEntrada(id) {
+  if (fcFavPedidos[id]) return fcFavPedidos[id];
+  var c = fcFavLeerCache()[id], sirve = !!(c && c.i && c.n && c.l), edad = sirve ? Date.now() - c.t : -1;
+  if (sirve && edad >= 0 && edad < FC_FAV_VIGENCIA) return (fcFavPedidos[id] = Promise.resolve(fcFavDesdeCache(c)));
+  return (fcFavPedidos[id] = new Promise(function (listo) {
+    fcFavCola.push(function () {
+      return fcFavPedir(id, 0).then(function (entry) {
+        var a = (entry.link || []).find(function (l) { return l.rel === 'alternate'; });
+        if (a && a.href) { fcFavLeerCache()[id] = { t: Date.now(), i: entry.id.$t, n: entry.title.$t, l: a.href }; fcFavGuardarCache(); }
+        listo(entry);
+      }).catch(function (e) { listo(sirve && !e.definitivo ? fcFavDesdeCache(c) : null); });
+    });
+    fcFavAvanzar();
+  }));
+}
+
 function identificarFavoritos() {
     var ids = [];
     for(var i=0; i<localStorage.length; i++){
@@ -657,17 +722,15 @@ function identificarFavoritos() {
         }
     }
     if(ids.length === 0) { renderLists(); return; }
-    ids.forEach(id => {
-        var script = document.createElement('script');
-        script.src = '/feeds/pages/summary/' + id + '?alt=json-in-script&callback=procesarEntradaUnica';
-        document.body.appendChild(script);
+    ids.forEach(function (id) {
+        fcFavEntrada(id).then(function (entry) { if (entry) procesarEntradaUnica({ entry: entry }); });
     });
 }
 
 var _renderT; if (!__fcFavoritosSkip) { _renderT = null; }
 function programarRender() {
     if (_renderT) return;
-    _renderT = setTimeout(function() { _renderT = null; renderLists(); }, 50);
+    _renderT = setTimeout(function() { _renderT = null; renderLists(); }, 150);
 }
 
 function procesarEntradaUnica(json) {
@@ -1074,17 +1137,7 @@ if (!__fcFavoritosSkip) try {
     if (pendientes === 0) buscarCandidatos();
   }
 
-  savedIds.forEach(function(id) {
-    var cb = '_rfav_' + id;
-    window[cb] = function(json) {
-      delete window[cb];
-      procesarEntrada(json && json.entry ? json.entry : null);
-    };
-    var s = document.createElement('script');
-    s.src = '/feeds/pages/summary/' + id + '?alt=json-in-script&callback=' + cb;
-    s.onerror = function() { pendientes--; if (pendientes === 0) buscarCandidatos(); };
-    document.body.appendChild(s);
-  });
+  savedIds.forEach(function(id) { fcFavEntrada(id).then(procesarEntrada); });   // misma respuesta que usa la lista
 
   // ── 4. Buscar candidatos en el feed ────────────────────────────────────────
   function buscarCandidatos() {
