@@ -1,4 +1,4 @@
-/*! finalescerrados.com · fc-cl.js · fc-assets v10.18 · bloques propios de las fichas /p/cl-.
+/*! finalescerrados.com · fc-cl.js · fc-assets v10.53 · bloques propios de las fichas /p/cl-.
    Bloque 4 (2026-11-30): botón "Preparar mi envío". Cada sentencia ejecutable va en su propio try/catch: si un bloque falla, los demás siguen corriendo. */
 
 /* ── bloque 1/3 · PÁGINAS RELACIONADAS (p/cl-) ── */
@@ -150,8 +150,6 @@ try {
     { texto: 'Todos los concursos', url: '/p/concursos.html', icono: 'fa-infinity' },
     { texto: 'Populares', url: '/p/concursos-literarios-mas-populares-hoy.html', icono: 'fa-fire' },
     { texto: 'Nuevos', url: '/p/concursos-literarios-agregados-esta.html', icono: 'fa-calendar-week' },
-    { texto: 'Calendario', url: '/p/concursos-literarios-calendario.html', icono: 'fa-calendar-alt' },
-    { texto: 'Por participante', url: '/p/concursos-literarios-por-participante.html', icono: 'fa-users' },
     { texto: 'Envío electrónico', url: '/p/concursos-literarios-que-permiten-envio.html', icono: 'fa-wifi' }
   ];
 
