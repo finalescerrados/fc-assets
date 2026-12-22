@@ -233,6 +233,10 @@ try {
   //   popup_cerrado    {tipo}
   //   cta_clic         {cta, ubicacion}
   //   aporte_confirmado{origen_cta, origen_ubicacion, origen_pagina_tipo, horas_desde_clic}
+  //
+  // v10.55: textos de venta (popups y recuadro del libro del lateral). Rotan al azar y se cuentan en Firebase:
+  //   textos/<lugar>_<publico>_<nro>/v (sesiones que lo vieron) y /c (sesiones que hicieron clic).
+  //   Un texto que cambia lleva un numero nuevo (data-var), para no mezclar sus datos con los del anterior.
   // ===========================================================
 
   var DIA = 24 * 60 * 60 * 1000;
@@ -402,7 +406,59 @@ try {
     var ubic = ubicacionDe(a);
     lsSet('fc_last_cta', JSON.stringify({ cta: cta, ubicacion: ubic, pagina_tipo: tipoPagina(), ts: Date.now() }));
     fcTrack('cta_clic', { cta: cta, ubicacion: ubic });
+    var cont = a.closest('[data-txt]');
+    if (cont) contarTexto(cont.getAttribute('data-txt'), 'c');
   }, true);
+
+  // ---------- Textos de venta: conteo ----------
+  // Una vez por sesion y por texto. REST sin conexion abierta; si falla, no pasa nada.
+  var TX_DB = 'https://finalescerrados-b075c-default-rtdb.firebaseio.com/textos/';
+  function contarTexto(clave, campo) {
+    if (!/^[a-z]+(_[a-z]+){1,2}_[0-9]{1,3}$/.test(clave || '')) return;
+    var k = 'fc_tx_' + campo + '_' + clave;
+    if (ssGet(k)) return;
+    ssSet(k, '1');
+    try {
+      fetch(TX_DB + clave + '/' + campo + '.json?print=silent', { method: 'PUT', keepalive: true, body: JSON.stringify({ '.sv': { increment: 1 } }) })
+        .catch(function () {});
+    } catch (e) {}
+  }
+
+  // Recuadro del libro (.ab3): elige uno de los textos de su publico (concursos o blog, lo decide el tema) y lo
+  // mantiene en la sesion. Cuenta como visto con la mitad del recuadro en pantalla durante 1 segundo.
+  (function () {
+    var caja = document.querySelector('.fc-lib .ab3');
+    if (!caja) return;
+    var grupo = caja.closest('.fc-lib').getAttribute('data-g');
+    var vs = caja.querySelectorAll('.fc-v[data-g="' + grupo + '"]');
+    var nros = [];
+    for (var i = 0; i < vs.length; i++) {
+      var n = vs[i].getAttribute('data-var');
+      if (nros.indexOf(n) === -1) nros.push(n);
+    }
+    if (!nros.length) return;
+    var ks = 'fc_tx_lateral_' + grupo;
+    var el = ssGet(ks);
+    if (nros.indexOf(el) === -1) { el = nros[Math.floor(Math.random() * nros.length)]; ssSet(ks, el); }
+    for (var j = 0; j < vs.length; j++) if (vs[j].getAttribute('data-var') === el) vs[j].classList.add('fc-v-si');
+    caja.classList.add('fc-v-listo');
+    var clave = 'lateral_' + grupo + '_' + el;
+    caja.setAttribute('data-txt', clave);
+    if (!('IntersectionObserver' in window)) return;
+    var espera = null;
+    var io = new IntersectionObserver(function (es) {
+      var a = es[es.length - 1].isIntersecting;
+      if (a && !espera) {
+        espera = setTimeout(function () {
+          espera = null;
+          if (document.visibilityState !== 'visible') return;
+          io.disconnect();
+          contarTexto(clave, 'v');
+        }, 1000);
+      } else if (!a && espera) { clearTimeout(espera); espera = null; }
+    }, { threshold: 0.5 });
+    io.observe(caja);
+  })();
 
   // ---------- Contexto del popup ----------
   // El contexto depende solo de la pagina donde esta el visitante cuando se dispara el popup:
@@ -486,7 +542,10 @@ try {
       for (var k = 0; k < vs.length; k++) if (vs[k].getAttribute('data-ctx') === ctx) del.push(vs[k]);
     }
     var elegida = del.length ? del[Math.floor(Math.random() * del.length)] : null;
-    if (elegida) overlay.setAttribute('data-var', elegida.getAttribute('data-var') || '1');
+    if (elegida) {
+      overlay.setAttribute('data-var', elegida.getAttribute('data-var') || '1');
+      overlay.setAttribute('data-txt', 'popup_' + (overlay.id === 'cafepopup-overlay' ? 'cafe' : 'libro') + '_' + ctx + '_' + (elegida.getAttribute('data-var') || '1'));
+    }
     for (var j = 0; j < vs.length; j++) {
       if (vs[j] !== elegida && vs[j].parentNode) vs[j].parentNode.removeChild(vs[j]);
     }
@@ -694,6 +753,7 @@ try {
     ssSet('fc_popup_t', tiempo);
     ssSet('fc_popup_tipo_prev', tipo);
     fcTrack('popup_mostrado', { tipo: tipo, disparo: disparo, aparicion: count + 1, segundos_sesion: tiempo, n_sesion: n, contexto: contextoPopup(), variante: overlay.getAttribute('data-var') || '1' });
+    contarTexto(overlay.getAttribute('data-txt'), 'v');
     var card = overlay.querySelector('.fc-popup-card');
     if (card) { try { card.focus({ preventScroll: true }); } catch (e) {} }
     return true;
