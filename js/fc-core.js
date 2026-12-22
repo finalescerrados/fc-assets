@@ -234,7 +234,7 @@ try {
   //   cta_clic         {cta, ubicacion}
   //   aporte_confirmado{origen_cta, origen_ubicacion, origen_pagina_tipo, horas_desde_clic}
   //
-  // v10.55: textos de venta (popups y recuadro del libro del lateral). Rotan al azar y se cuentan en Firebase:
+  // v10.55: textos de venta (popups, recuadro del libro del lateral y recuadro de cafe al pie). Rotan al azar y se cuentan en Firebase:
   //   textos/<lugar>_<publico>_<nro>/v (sesiones que lo vieron) y /c (sesiones que hicieron clic).
   //   Un texto que cambia lleva un numero nuevo (data-var), para no mezclar sus datos con los del anterior.
   // ===========================================================
@@ -424,12 +424,12 @@ try {
     } catch (e) {}
   }
 
-  // Recuadro del libro (.ab3): elige uno de los textos de su publico (concursos o blog, lo decide el tema) y lo
-  // mantiene en la sesion. Cuenta como visto con la mitad del recuadro en pantalla durante 1 segundo.
-  (function () {
-    var caja = document.querySelector('.fc-lib .ab3');
-    if (!caja) return;
-    var grupo = caja.closest('.fc-lib').getAttribute('data-g');
+  // Recuadros del libro (.ab3) y de cafe (.recuadrocafe): elige uno de los textos de su publico (data-g, lo decide el
+  // tema) y lo mantiene en la sesion. Cuenta como visto con la mitad del recuadro en pantalla durante 1 segundo.
+  function rotarTexto(caja, lugar) {
+    var dueno = caja && caja.closest('[data-g]');
+    if (!dueno) return;
+    var grupo = dueno.getAttribute('data-g');
     var vs = caja.querySelectorAll('.fc-v[data-g="' + grupo + '"]');
     var nros = [];
     for (var i = 0; i < vs.length; i++) {
@@ -437,12 +437,12 @@ try {
       if (nros.indexOf(n) === -1) nros.push(n);
     }
     if (!nros.length) return;
-    var ks = 'fc_tx_lateral_' + grupo;
+    var ks = 'fc_tx_' + lugar + '_' + grupo;
     var el = ssGet(ks);
     if (nros.indexOf(el) === -1) { el = nros[Math.floor(Math.random() * nros.length)]; ssSet(ks, el); }
     for (var j = 0; j < vs.length; j++) if (vs[j].getAttribute('data-var') === el) vs[j].classList.add('fc-v-si');
     caja.classList.add('fc-v-listo');
-    var clave = 'lateral_' + grupo + '_' + el;
+    var clave = lugar + '_' + grupo + '_' + el;
     caja.setAttribute('data-txt', clave);
     if (!('IntersectionObserver' in window)) return;
     var espera = null;
@@ -458,7 +458,9 @@ try {
       } else if (!a && espera) { clearTimeout(espera); espera = null; }
     }, { threshold: 0.5 });
     io.observe(caja);
-  })();
+  }
+  rotarTexto(document.querySelector('.fc-lib .ab3'), 'lateral');
+  rotarTexto(document.querySelector('.recuadrocafe[data-g]'), 'recuadro');
 
   // ---------- Contexto del popup ----------
   // El contexto depende solo de la pagina donde esta el visitante cuando se dispara el popup:
