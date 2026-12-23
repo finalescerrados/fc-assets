@@ -1,4 +1,4 @@
-/*! finalescerrados.com · fc-favoritos.js · fc-assets v10.18 · JS de la página Mis concursos favoritos (antes inline en el contenido de la página).
+/*! finalescerrados.com · fc-favoritos.js · fc-assets v10.61 · JS de la página Mis concursos favoritos (antes inline en el contenido de la página).
    Cada sentencia ejecutable va en su propio try/catch: si un bloque falla, los demás siguen corriendo. */
 
 /* Se saltea si la página todavía trae este JS inline (versión anterior del contenido de la página). */
@@ -37,6 +37,24 @@ function leerRespaldoCookie() {
     return JSON.parse(decodeURIComponent(raw)); // formato anterior
   } catch(e) { return null; }
 }
+
+// (Igual que en fc-core.js: acá hace falta antes de que cargue.) Favoritos ocultos (2026-12-23): "Limpiar vencidos" no borra nada, solo deja de mostrarlos en este navegador. La lista completa se
+// conserva (y sigue en la nube) para poder avisar si abre una nueva edición. fc_fav_ocultos = {id: estado al ocultarlo}. Uno deja de
+// estar oculto si cambia de estado o de fecha de cierre. La clave no empieza con "fav_" para que la sincronización no la lea.
+function fcOcultosLeer() {
+  try { var o = JSON.parse(localStorage.getItem('fc_fav_ocultos') || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; }
+  catch (e) { return {}; }
+}
+function fcOcultosGuardar(o) { try { localStorage.setItem('fc_fav_ocultos', JSON.stringify(o)); } catch (e) {} }
+function fcOculto(id, estado, ocultos) {
+  if (ocultos[id] !== estado) return false;
+  var t = new Date(), p = function (n) { return String(n).padStart(2, '0'); }, f = '';
+  try { f = localStorage.getItem('fav_fecha_' + id) || ''; } catch (e) {}
+  return !!f && f < t.getFullYear() + '-' + p(t.getMonth() + 1) + '-' + p(t.getDate());
+}
+function fcOcultoMostrar(id) { var o = fcOcultosLeer(); if (id in o) { delete o[id]; fcOcultosGuardar(o); } }
+
+var fcVerOcultos; if (!__fcFavoritosSkip) { fcVerOcultos = false; }
 
 // Función para sincronizar cookie con localStorage
 function actualizarCookie() {
@@ -87,11 +105,11 @@ var FC_LISTADOS; if (!__fcFavoritosSkip) { FC_LISTADOS = [
   { t: 'Todos los concursos', u: '/p/concursos.html',                              i: 'fa-infinity' }
 ]; }
 
-function htmlVacio() {
+function htmlVacio(hayOcultos) {
   var links = FC_LISTADOS.map(function(l) {
     return '<a href="' + l.u + '"><i class="fa-solid ' + l.i + '" aria-hidden="true"></i> ' + l.t + '</a>';
   }).join('');
-  return '<div class="fav-vacio"><p>Todavía no tenés concursos guardados. Tocá el corazón en cualquier concurso y aparecerá acá.</p>'
+  return '<div class="fav-vacio"><p>' + (hayOcultos ? 'No tenés concursos vigentes guardados.' : 'Todavía no tenés concursos guardados.') + ' Tocá el corazón en cualquier concurso y aparecerá acá.</p>'
        + htmlFlechazo()
        + '<p>O empezá por alguno de estos listados:</p>'
        + '<div class="fav-vacio-links">' + links + '</div></div>';
@@ -281,6 +299,7 @@ function fcDescargarPDF(btn) {
     var id = en.id.$t.split('.page-')[1] || en.id.$t.split('.post-')[1];
     var e = getEstado(id);
     if (e !== 1 && e !== 2) return;
+    if (!fcVerOcultos && fcOculto(id, e, fcOcultosLeer())) return;
     var link = (en.link.find(function (l) { return l.rel === 'alternate'; }) || {}).href || '';
     var f = localStorage.getItem('fav_fecha_' + id) || '';
     var d = f ? new Date(f + 'T00:00:00') : null;
@@ -615,6 +634,7 @@ function toggleFav(el) {
     mostrarToast(estado === 1 ? 'Guardado en favoritos' : 'Eliminado de favoritos','success');
 
   localStorage.setItem('fav_' + id, estado);
+  fcOcultoMostrar(id);
   if (typeof fcMeGusta === 'function') fcMeGusta(id, antes, estado);   // contador de "me gusta" (tema)
   actualizarCookie();
   renderLists();
@@ -639,6 +659,7 @@ function togglePart(el) {
     mostrarToast(estado === 2 ? (typeof fcToastParticipe === 'function' ? fcToastParticipe() : 'Guardado en "ya participé"') : 'Desmarcado','success');
 
   localStorage.setItem('fav_' + id, estado);
+  fcOcultoMostrar(id);
   if (typeof fcMeGusta === 'function') fcMeGusta(id, antes, estado);   // contador de "me gusta" (tema)
   actualizarCookie();
   renderLists();
@@ -712,13 +733,13 @@ function fcFavEntrada(id) {
 }
 
 function identificarFavoritos() {
-    var ids = [];
+    var ids = [], ocultos = fcOcultosLeer();
     for(var i=0; i<localStorage.length; i++){
         var k = localStorage.key(i);
         if(k.startsWith('fav_') && !k.startsWith('fav_fecha_')){
              var id = k.replace('fav_', '');
              var est = parseInt(localStorage.getItem(k), 10);
-             if(est === 1 || est === 2) ids.push(id);
+             if((est === 1 || est === 2) && (fcVerOcultos || !fcOculto(id, est, ocultos))) ids.push(id);
         }
     }
     if(ids.length === 0) { renderLists(); return; }
@@ -743,6 +764,7 @@ function procesarEntradaUnica(json) {
 function renderLists() {
   fcAvisaRes = fcAvisaResultados();
   var totalFav=0, totalHoy=0, totalSemana=0, totalPart=0;
+  var ocultos = fcOcultosLeer(), nOcultos = fcContarOcultos(ocultos);
   var favHTML = '', partHTML = '';
 
   allEntries.sort((a,b) => {
@@ -798,6 +820,7 @@ function renderLists() {
       var id = entry.id.$t.split('.page-')[1] || entry.id.$t.split('.post-')[1];
       var estado = getEstado(id);
       if(estado === 0) return;
+      if (!fcVerOcultos && fcOculto(id, estado, ocultos)) return;
 
       var fechaISO = localStorage.getItem('fav_fecha_' + id) || "";
       var d='--', m='--', y='----', claseV = '';
@@ -845,7 +868,7 @@ function renderLists() {
       else { partHTML += itemHTML; totalPart++; }
   });
 
-  document.getElementById("lista-favoritos").innerHTML = favHTML || htmlVacio();
+  document.getElementById("lista-favoritos").innerHTML = favHTML || htmlVacio(nOcultos > 0);
   document.getElementById("lista-participados").innerHTML = partHTML || "<p>No has participado en concursos todavía, ¡envía ese manuscrito, no seas tímido!</p>";
 
   var st = '';
@@ -858,6 +881,7 @@ function renderLists() {
 	if(totalF > 0) st += `<div class="stat-badge stat-f"><i class="fas fa-award"></i> ${totalF} ${totalF === 1 ? 'finalista' : 'finalistas'}</div>`;
 	if(totalM > 0) st += `<div class="stat-badge stat-m">${totalM} ${totalM === 1 ? 'menci\u00f3n' : 'menciones'}</div>`;
   document.getElementById("fav-stats").innerHTML = st;
+  fcPintarOcultos(nOcultos);
 
   actualizarTarjetaBoletin(totalFav + totalPart);
   montarAnuncio(totalFav + totalPart);
@@ -870,61 +894,72 @@ function filtrarFavoritos() {
     });
 }
 
-// --- Funciones de Limpieza con Mensajes de Conteo ---
-function limpiarVencidos() {
-    var contador = 0;
-    var aEliminar = [];
-    for(var i=0; i<localStorage.length; i++){
+// --- Limpieza: ocultar lo vencido sin borrarlo (ver fcOcultosLeer) ---
+function fcContarOcultos(ocultos) {
+    return Object.keys(ocultos).filter(function (id) { var e = getEstado(id); return e !== 0 && fcOculto(id, e, ocultos); }).length;
+}
+
+// Línea "N vencidos ocultos. Mostrar", debajo de los botones. Solo si hay alguno.
+function fcPintarOcultos(n) {
+    var el = document.getElementById('fav-ocultos'), ref = document.querySelector('.search-container-favs');
+    if (!el) {
+        if (!n || !ref) return;
+        el = document.createElement('p');
+        el.id = 'fav-ocultos';
+        el.addEventListener('click', function (ev) {
+            if (!ev.target.closest('a')) return;
+            ev.preventDefault();
+            fcVerOcultos = !fcVerOcultos;
+            renderLists();
+            if (fcVerOcultos) identificarFavoritos();   // las fichas ocultas no se habían pedido
+        });
+        ref.parentNode.insertBefore(el, ref);
+    }
+    el.hidden = !n;
+    el.innerHTML = n + (n === 1 ? ' concurso vencido' : ' concursos vencidos')
+        + (fcVerOcultos ? ' a la vista. <a href="#">Ocultar</a>' : (n === 1 ? ' oculto' : ' ocultos') + '. <a href="#">Mostrar</a>');
+}
+
+// Ids vencidos en ese estado que todavía se ven
+function fcVencidos(estado) {
+    var ids = [], ocultos = fcOcultosLeer();
+    for (var i = 0; i < localStorage.length; i++) {
         var k = localStorage.key(i);
-        if(k.startsWith('fav_fecha_')){
-            var id = k.replace('fav_fecha_','');
-            if(getEstado(id) === 1){
-                var f = new Date(localStorage.getItem(k) + "T00:00:00");
-                if(f < hoy) { aEliminar.push(k, 'fav_'+id); contador++; }
-            }
-        }
+        if (k.indexOf('fav_fecha_') === 0) ids.push(k.slice(10));
     }
-    if (contador > 0) {
-        alert("Se eliminarán " + contador + " favoritos vencidos.");
-        aEliminar.forEach(key => localStorage.removeItem(key));
-        actualizarCookie();
-        location.reload();
-    } else {
-        alert("No hay favoritos vencidos para limpiar.");
-    }
+    return ids.filter(function (id) {
+        return getEstado(id) === estado && new Date(localStorage.getItem('fav_fecha_' + id) + 'T00:00:00') < hoy && !fcOculto(id, estado, ocultos);
+    });
+}
+
+function fcOcultarIds(ids, estado) {
+    var o = fcOcultosLeer();
+    Object.keys(o).forEach(function (id) { if (getEstado(id) === 0) delete o[id]; });   // los que ya no están en la lista
+    ids.forEach(function (id) { o[id] = estado; });
+    fcOcultosGuardar(o);
+    fcVerOcultos = false;
+    renderLists();
+    if (typeof actualizarFavBadge === 'function') actualizarFavBadge();
+}
+
+function limpiarVencidos() {
+    var ids = fcVencidos(1), n = ids.length;
+    if (!n) { alert("No hay favoritos vencidos para limpiar."); return; }
+    alert((n === 1 ? "Se va a ocultar 1 favorito vencido. Sigue guardado" : "Se van a ocultar " + n + " favoritos vencidos. Siguen guardados") + " en tu lista, por si " + (n === 1 ? "" : "alguno ") + "abre una nueva edici\u00f3n.");
+    fcOcultarIds(ids, 1);
 }
 
 function limpiarParticipados() {
-    // Borra los "ya particip\u00e9" vencidos que no tienen nada que guardar: sin premio, o esperando
-    // sin fecha de fallo futura. Nunca borra ganados, finalistas ni menciones (son tu historial).
-    var contador = 0;
-    var aEliminar = [];
-    for(var i=0; i<localStorage.length; i++){
-        var k = localStorage.key(i);
-        if(k.startsWith('fav_fecha_')){
-            var id = k.replace('fav_fecha_','');
-            if(getEstado(id) === 2){
-                var f = new Date(localStorage.getItem(k) + "T00:00:00");
-                if(f < hoy) {
-                    var res = getRes(id);
-                    if (res.r === 'g' || res.r === 'f' || res.r === 'm') continue;
-                    if (!res.r && res.l && new Date(res.l + "T00:00:00") >= hoy) continue;
-                    aEliminar.push(id); contador++;
-                }
-            }
-        }
-    }
-    if (contador > 0) {
-        alert((contador === 1 ? "Se eliminar\u00e1 1 concurso vencido" : "Se eliminar\u00e1n " + contador + " concursos vencidos") + " sin premio o sin fallo pendiente. Los ganados, finalistas y menciones se conservan.");
-        aEliminar.forEach(function (id) {
-            localStorage.removeItem('fav_fecha_' + id); localStorage.removeItem('fav_' + id); fcResBorrar(id);
-        });
-        actualizarCookie();
-        actualizarCookieRes();
-        location.reload();
-    } else {
-        alert("No hay concursos vencidos para limpiar (los ganados, finalistas, menciones y los que esperan un fallo se conservan).");
-    }
+    // Oculta los "ya particip\u00e9" vencidos sin premio, o esperando sin fecha de fallo futura.
+    // Los ganados, finalistas y menciones quedan siempre a la vista (son tu historial).
+    var ids = fcVencidos(2).filter(function (id) {
+        var res = getRes(id);
+        if (res.r === 'g' || res.r === 'f' || res.r === 'm') return false;
+        return !(!res.r && res.l && new Date(res.l + "T00:00:00") >= hoy);
+    }), n = ids.length;
+    if (!n) { alert("No hay concursos vencidos para limpiar (los ganados, finalistas, menciones y los que esperan un fallo se conservan)."); return; }
+    alert((n === 1 ? "Se va a ocultar 1 concurso vencido" : "Se van a ocultar " + n + " concursos vencidos") + " sin premio o sin fallo pendiente. " + (n === 1 ? "Sigue guardado" : "Siguen guardados") + " en tu lista. Los ganados, finalistas y menciones quedan a la vista.");
+    fcOcultarIds(ids, 2);
 }
 
 // Si el navegador vaci\u00f3 localStorage (Safari lo hace tras 7 d\u00edas sin visitas, o al borrar datos del sitio),
@@ -1073,13 +1108,13 @@ if (!__fcFavoritosSkip) try {
   var hoy = new Date(); hoy.setHours(0,0,0,0);
 
   // ── 1. Recopilar IDs guardados ─────────────────────────────────────────────
-  var savedIds = [];
+  var savedIds = [], ocultos = fcOcultosLeer();
   for (var i = 0; i < localStorage.length; i++) {
     var k = localStorage.key(i);
     if (k.startsWith('fav_') && !k.startsWith('fav_fecha_')) {
       var id = k.replace('fav_', '');
       var estado = parseInt(localStorage.getItem(k) || '0', 10);
-      if (estado === 1 || estado === 2) savedIds.push(id);
+      if ((estado === 1 || estado === 2) && !fcOculto(id, estado, ocultos)) savedIds.push(id);
     }
   }
   if (savedIds.length === 0) return;

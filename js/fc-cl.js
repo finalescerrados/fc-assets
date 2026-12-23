@@ -1,7 +1,26 @@
-/*! finalescerrados.com · fc-cl.js · fc-assets v10.59 · bloques propios de las fichas /p/cl-.
+/*! finalescerrados.com · fc-cl.js · fc-assets v10.61 · bloques propios de las fichas /p/cl-.
    Bloque 1 (2026-12-23): los relacionados son concursos abiertos del mismo género a los que el visitante se puede presentar.
+   Bloque 1 (2026-12-23, v10.61): en fichas cerradas, botón «Avisame de la próxima edición» dentro del recuadro #fc-siguen.
    Bloque 2 (2026-12-23): sin popup de convocatoria cerrada; la etiqueta "Cerrado" baja al recuadro de concursos abiertos.
    Bloque 4 (2026-11-30): botón "Preparar mi envío". Cada sentencia ejecutable va en su propio try/catch: si un bloque falla, los demás siguen corriendo. */
+
+// Botón con la estética de los del recuadro de datos (tema y noncritical.css), claro y oscuro. Lo usan «Preparar mi envío»
+// (#fc-envio-cta) y «Avisame si abre una nueva edición» (#fc-edicion-cta).
+function fcClCssBoton() {
+  if (document.getElementById('fc-envio-cta-css')) return;
+  var st = document.createElement('style'), b = ':is(#fc-envio-cta,#fc-edicion-cta) button';
+  st.id = 'fc-envio-cta-css';
+  st.textContent =
+    '#fc-envio-cta{margin:-6px 0 15px}#fc-edicion-cta{margin:0 0 1.2em}#fc-edicion-cta p{margin:0 0 .6em}' +
+    b + '{width:100%;display:flex;align-items:center;justify-content:center;gap:8px;background:#fff;color:#a80000;' +
+    'border:1px solid #a80000;border-radius:6px;padding:9px 12px;font:700 11px/1.2 "Open Sans",sans-serif;text-transform:uppercase;' +
+    'letter-spacing:.4px;cursor:pointer;-webkit-appearance:none;appearance:none;box-shadow:0 2px 8px rgba(0,0,0,.03);transition:background .15s,color .15s}' +
+    b + ' i{font-size:14px;color:inherit}' +
+    b + ':hover,#fc-envio-cta button[aria-expanded="true"]{background:#a80000;color:#fff}' +
+    'body.dark-mode ' + b + '{background:#262626;color:#ff4d4d;border-color:#ff4d4d55}' +
+    'body.dark-mode ' + b + ':hover,body.dark-mode #fc-envio-cta button[aria-expanded="true"]{background:#2f2f2f;color:#ff6666}';
+  document.head.appendChild(st);
+}
 
 /* ── bloque 1/3 · PÁGINAS RELACIONADAS (p/cl-) ── */
 //
@@ -182,10 +201,41 @@ try {
     var caja = document.createElement('div');
     caja.id = 'fc-siguen';
     caja.className = 'alert alert-neutro fc-siguen';
-    caja.innerHTML = '<h4>Este concurso ya cerró. Estos siguen abiertos</h4>';
-    caja.style.minHeight = '240px';   // lugar reservado hasta que llegue la lista
+    window.FC = window.FC || {};
+    window.FC.fichaCerrada = true;   // fc-concursos.js: textos de los avisos
+    // Con «Edición más reciente» o «Plazo extendido» arriba ya hay adónde ir: no se ofrece el aviso
+    var conAviso = !document.querySelector('.fc-edicion-vigente');
+    caja.innerHTML = conAviso
+      ? '<h4>Este concurso ya cerró</h4><div id="fc-edicion-cta"></div><h4>Estos siguen abiertos</h4>'
+      : '<h4>Este concurso ya cerró. Estos siguen abiertos</h4>';
     ref.parentNode.insertBefore(caja, ref.nextSibling);
+    if (conAviso) avisoEdicion(caja.querySelector('#fc-edicion-cta'));
+    caja.style.minHeight = (conAviso ? 335 : 240) + 'px';   // lugar reservado hasta que llegue la lista
     return caja;
+  }
+
+  // «Avisame si abre una nueva edición»: guarda el concurso en favoritos y ofrece los avisos (fcSync.avisarEdicion)
+  function avisoEdicion(cta) {
+    fcClCssBoton();
+    function id() { return typeof obtenerPageIdActual === 'function' ? obtenerPageIdActual() : null; }
+    function guardado() { try { return !!id() && getEstado(id()) > 0; } catch (e) { return false; } }
+    function pintar() {
+      var esta = guardado(), avisa = false;
+      try { avisa = esta && window.fcSync.avisaResultados(); } catch (e) {}
+      var html = avisa
+        ? '<p>✓ Está en <a href="/p/mis-concursos-favoritos.html">tu lista</a>: si abre una nueva edición, te avisamos.</p>'
+        : '<p>' + (esta ? 'Está en tu lista. Activá los avisos y te contamos si abre una nueva edición.' : 'Si abre una nueva edición, te avisamos.') + '</p>'
+          + '<button type="button"><i class="fa-solid fa-bell" aria-hidden="true"></i> ' + (esta ? 'Activar avisos' : 'Avisame de la próxima edición') + '</button>';
+      if (cta.getAttribute('data-html') !== html) { cta.innerHTML = html; cta.setAttribute('data-html', html); }
+    }
+    cta.addEventListener('click', function (ev) {
+      if (!ev.target.closest('button') || !id()) return;
+      var guardar = function () { if (!guardado()) toggleFavIndividual(id()); };
+      if (window.fcSync && window.fcSync.avisarEdicion) window.fcSync.avisarEdicion(guardar); else guardar();
+      pintar();
+    });
+    ['fc-fav-estado', 'fc-avisos-pintado', 'fc-sync-vinculado', 'load'].forEach(function (e) { window.addEventListener(e, pintar); });
+    pintar();
   }
 
   function llenar(caja, items, datos) {
@@ -257,7 +307,11 @@ try {
   }
 
   var caja = reservar();
-  function sinLista() { if (caja) caja.remove(); porBuscador(); }
+  function sinLista() {   // sin recomendados: queda solo el aviso de la próxima edición, si corresponde
+    if (caja && caja.querySelector('#fc-edicion-cta')) { caja.lastElementChild.remove(); caja.style.minHeight = ''; }
+    else if (caja) caja.remove();
+    porBuscador();
+  }
   if (!window.fetch) { sinLista(); return; }
   Promise.all([
     fetch('/envio/cl-abiertos.json', { credentials: 'omit' }).then(function (r) { return r.ok ? r.json() : null; }),
@@ -479,21 +533,7 @@ try {
   function mostrarBoton(guia) {
     var ref = document.querySelector('.recuadro-concurso');
     if (!ref || document.getElementById('fc-envio-cta')) return;
-    if (!document.getElementById('fc-envio-cta-css')) {
-      // Misma estética que los botones del recuadro de datos (tema y noncritical.css), claro y oscuro
-      var st = document.createElement('style');
-      st.id = 'fc-envio-cta-css';
-      st.textContent =
-        '#fc-envio-cta{margin:-6px 0 15px}' +
-        '#fc-envio-cta button{width:100%;display:flex;align-items:center;justify-content:center;gap:8px;background:#fff;color:#a80000;' +
-        'border:1px solid #a80000;border-radius:6px;padding:9px 12px;font:700 11px/1.2 "Open Sans",sans-serif;text-transform:uppercase;' +
-        'letter-spacing:.4px;cursor:pointer;-webkit-appearance:none;appearance:none;box-shadow:0 2px 8px rgba(0,0,0,.03);transition:background .15s,color .15s}' +
-        '#fc-envio-cta button i{font-size:14px;color:inherit}' +
-        '#fc-envio-cta button:hover,#fc-envio-cta button[aria-expanded="true"]{background:#a80000;color:#fff}' +
-        'body.dark-mode #fc-envio-cta button{background:#262626;color:#ff4d4d;border-color:#ff4d4d55}' +
-        'body.dark-mode #fc-envio-cta button:hover,body.dark-mode #fc-envio-cta button[aria-expanded="true"]{background:#2f2f2f;color:#ff6666}';
-      document.head.appendChild(st);
-    }
+    fcClCssBoton();
     var cta = document.createElement('div');
     cta.id = 'fc-envio-cta';
     cta.innerHTML = '<button type="button" aria-expanded="false"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Preparar mi envío</button>';

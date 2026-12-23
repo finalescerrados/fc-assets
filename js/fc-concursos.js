@@ -1,4 +1,4 @@
-/*! finalescerrados.com · fc-concursos.js · fc-assets v10.60 · sincronización de favoritos (Firebase) y relacionados de los listados.
+/*! finalescerrados.com · fc-concursos.js · fc-assets v10.61 · sincronización de favoritos (Firebase) y relacionados de los listados.
    Cada sentencia ejecutable va en su propio try/catch: si un bloque falla, los demás siguen corriendo. */
 
 /* ── bloque 1/2 · sincronización de favoritos con Firebase (fcSync) ── */
@@ -770,7 +770,7 @@ try {
     var c = document.getElementById('fc-inv'); if (!c) return;
     c.classList.remove('fc-inv-ver');
     var t = document.getElementById('toast-container'); if (t) t.style.bottom = '';
-    setTimeout(function () { if (c.parentNode) c.parentNode.removeChild(c); }, 300);
+    setTimeout(function () { edicion = false; if (c.parentNode) c.parentNode.removeChild(c); }, 300);
   }
   // Crea (o reutiliza) la tarjeta flotante y le pone el contenido. `tipo` queda en data-tipo (para medir) y el
   // origen del embudo se fija al crearla: si la tarjeta sigue de un paso a otro, conserva de dónde arrancó.
@@ -811,7 +811,27 @@ try {
     return '<div class="fc-inv-cab"><span class="fc-inv-ico">' + ico + '</span><div>'
       + '<strong id="fc-inv-tit">' + titulo + '</strong><p>' + texto + '</p></div></div>';
   }
+  // Avisar si abre una nueva edición (fichas cerradas, fc-cl.js). El aviso lo manda ConcursosNotificarFavoritos.py a quien tiene el
+  // concurso en su lista; acá solo cambian los textos de las tarjetas. `edicion` vale hasta que se cierra la tarjeta.
+  var edicion = false, sinInvitar = false;
+  function motivoDe(part) { return part ? 'participe' : edicion ? 'edicion' : 'favorito'; }
+  function recibeAvisos() { return vinculado() && ((avisosConcedidos() && !sinSuscripcion && ls(K_PREFC) !== '0') || mailActivo()); }
+  // Llamar desde un clic. guardar(): marca el concurso como favorito, si todavía no lo está
+  function avisarEdicion(guardar) {
+    sinInvitar = true;   // guardar() dispararía la invitación común
+    try { guardar(); } finally { sinInvitar = false; }
+    medir('aviso_edicion', { estado: recibeAvisos() ? 'activo' : vinculado() ? 'sin_canal' : 'sin_nube' });
+    if (recibeAvisos()) { toast('Listo: si abre una nueva edici\u00f3n, te avisamos'); return; }
+    edicion = true;
+    marcarSesion(K_INV);
+    var puede = !esIOSsinApp() && ('Notification' in window) && ('serviceWorker' in navigator) && Notification.permission !== 'denied';
+    if (!vinculado()) { if (puedePedirAvisos()) mostrarAvisar(false); else mostrarGuardar(false); }
+    else if (puede) mostrarPreferencias('pedir', null, tituloAviso(false));
+    else if (mailPend()) { edicion = false; toast('Falta confirmar tu correo: busc\u00e1 el mail que te mandamos', 'warning'); }
+    else mostrarMail(false);
+  }
   function tituloAviso(part) {
+    if (edicion && !part) return '¿Te avisamos si abre una nueva edici\u00f3n?';
     return part ? '¿Te avisamos cuando salga el resultado?' : '¿Te avisamos antes de que cierre?';
   }
   // modo 'pedir': todavía no respondió el permiso; 'guardar': ya lo concedió, solo se eligen las etiquetas.
@@ -829,7 +849,7 @@ try {
         op.texto ? op.texto : guardar ? 'Ya tenés los avisos activados. ¿Qué querés recibir?'
           : (titulo ? 'Tu lista ya está en la nube. ¿Qué querés que te avisemos?' : '¿Qué querés que te avisemos?'))
       + '<div class="fc-inv-ops">'
-      + chk('pref_concursos', 'Concursos:', 'tus favoritos antes del cierre y los resultados de donde participaste', true)
+      + chk('pref_concursos', 'Concursos:', (edicion ? 'nuevas ediciones de los que guardaste, ' : '') + 'tus favoritos antes del cierre y los resultados de donde participaste', true)
       + chk('pref_blog', 'Blog:', 'artículos nuevos')
       + '</div>'
       + '<button type="button" class="fc-inv-btn" data-inv="' + (guardar ? 'guardar' : 'avisos') + '">' + (guardar ? 'Guardar' : 'Activar avisos') + '</button>'
@@ -844,7 +864,7 @@ try {
     return tags;
   }
   function avisoListo(tags) {
-    toast('Listo: te vamos a avisar antes de que cierren tus favoritos y cuando salgan tus resultados' + (tags.pref_blog === '1' ? ' y cuando haya artículos nuevos' : ''));
+    toast((edicion ? 'Listo: si abre una nueva edici\u00f3n, te avisamos. Tambi\u00e9n' : 'Listo: te vamos a avisar') + ' antes de que cierren tus favoritos y cuando salgan tus resultados' + (tags.pref_blog === '1' ? ' y cuando haya artículos nuevos' : ''));
   }
   function guardarDesdeTarjeta() {
     var c = document.getElementById('fc-inv'); if (!c) return;
@@ -884,9 +904,11 @@ try {
   var K_REOF_N = 'fc_av_reof_n';   // veces seguidas que se volvió a ofrecer sin que activara nada (reofrecerAvisos)
   var K_AVREP = 'fc_av_rep_ts', AVREP_MS = 7 * 86400000;
   function invitar(estadoNuevo) {
+    if (sinInvitar) return;
     if (sesion(K_INV) || document.getElementById('fc-inv')) return;
     if (document.documentElement.classList.contains('fc-mazo')) return;   // Flechazo tiene su propia invitación
     var part = +estadoNuevo === 2;
+    edicion = !part && !!(window.FC && window.FC.fichaCerrada);   // corazón en una ficha cerrada: ya no hay cierre que avisar
     if (vinculado()) {
       var sinPush = !puedePedirAvisos() && !avisosConcedidos();   // iPhone sin la web instalada, bloqueadas o sin soporte
       if (!puedePedirAvisos() && !(sinPush && !mailActivo() && !mailPend())) return;
@@ -897,7 +919,7 @@ try {
       if (sinPush) { mostrarMail(part); return; }
       mostrarPreferencias('pedir', null, tituloAviso(part));
       document.getElementById('fc-inv').setAttribute('data-tipo', 'avisos');
-      medir('sync_tarjeta', { tipo: 'avisos', motivo: part ? 'participe' : 'favorito' });
+      medir('sync_tarjeta', { tipo: 'avisos', motivo: motivoDe(part) });
       return;
     }
     marcarSesion(K_INV);
@@ -908,12 +930,13 @@ try {
     var c = tarjeta(X_CERRAR
       + cabecera(ICO_CAMPANA, tituloAviso(part), part
         ? 'Te mandamos una notificación apenas se publique el fallo. Para eso guardamos tus participaciones en la nube, y así tampoco se pierden si cambiás de celu.'
+        : edicion ? 'Si este concurso vuelve a abrir, te mandamos una notificación. Para eso guardamos tus favoritos en la nube, y así tampoco se pierden si cambiás de celu.'
         : 'Te mandamos una notificación una semana antes y en los últimos días. Para eso guardamos tus favoritos en la nube, y así tampoco se pierden si cambiás de celu.')
       + '<div class="fc-inv-ops"><button type="button" class="fc-inv-btn" data-inv="avisarsync">Avisarme</button></div>'
       + '<div class="fc-inv-pie"><button type="button" data-inv="sologuardar">Solo guardar, sin avisos</button>'
       + '<button type="button" data-inv="cerrar">Ahora no</button></div>', 'avisar');
     c.setAttribute('data-motivo', part ? 'participe' : 'favorito');
-    medir('sync_tarjeta', { tipo: 'avisar', motivo: part ? 'participe' : 'favorito' });
+    medir('sync_tarjeta', { tipo: 'avisar', motivo: motivoDe(part) });
   }
   function mostrarGuardar(part) {
     var c = document.getElementById('fc-inv'), cambio = !!c;   // viene de "Solo guardar" o de un permiso no concedido
@@ -924,26 +947,26 @@ try {
         + (esIOSsinApp() ? ' En iPhone, Safari puede borrar los datos de un sitio si no entrás por una semana.' : '')
         + (!puedePedirAvisos() ? ' Y así también te podemos avisar por mail.' : '');
     c = tarjeta(X_CERRAR
-      + cabecera(ICO_NUBE, concedido ? tituloAviso(part) : (part ? 'No pierdas tu historial de participaciones' : 'Guardá tus concursos en la nube'), texto)
+      + cabecera(ICO_NUBE, concedido ? tituloAviso(part) : (part ? 'No pierdas tu historial de participaciones' : edicion ? 'Guardá tu lista en la nube y te avisamos' : 'Guardá tus concursos en la nube'), texto)
       + '<div class="fc-inv-g" id="fc-inv-g"></div>'
       + '<div class="fc-inv-pie"><a href="/p/mis-concursos-favoritos.html#fc-sync-box">Prefiero un código, sin cuenta</a>'
       + '<button type="button" data-inv="cerrar">Ahora no</button></div>', 'guardar');
     c.setAttribute('data-motivo', part ? 'participe' : 'favorito');
     montarBotonGoogle(document.getElementById('fc-inv-g'));
-    if (!cambio) medir('sync_tarjeta', { tipo: 'guardar', motivo: part ? 'participe' : 'favorito' });
+    if (!cambio) medir('sync_tarjeta', { tipo: 'guardar', motivo: motivoDe(part) });
   }
   var ICO_SOBRE = '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>';
   // Tarjeta de avisos por mail: para quien ya sincroniza y no puede recibir notificaciones en este navegador
   // via: 'elegido' (tocó "Prefiero por mail": el navegador sí puede) o 'reoferta' (reofrecerAvisos); vacío = al guardar algo
   function mostrarMail(part, via) {
     var c = tarjeta(X_CERRAR
-      + cabecera(ICO_SOBRE, via ? '\u00bfTe avisamos por mail ' + cuandoAvisa(part) + '?' : part ? '\u00bfTe avisamos por mail cuando salga el resultado?' : '\u00bfTe avisamos por mail antes de que cierre?',
-        (via === 'elegido' ? 'Te escribimos' : 'En este navegador no podemos mandarte notificaciones, pero te mandamos los mismos avisos por mail:') + ' antes del cierre de tus favoritos y cuando salgan tus resultados.'
+      + cabecera(ICO_SOBRE, via ? '\u00bfTe avisamos por mail ' + cuandoAvisa(part) + '?' : part ? '\u00bfTe avisamos por mail cuando salga el resultado?' : edicion ? '\u00bfTe avisamos por mail si abre una nueva edici\u00f3n?' : '\u00bfTe avisamos por mail antes de que cierre?',
+        (via === 'elegido' ? 'Te escribimos' : 'En este navegador no podemos mandarte notificaciones, pero te mandamos los mismos avisos por mail:') + (edicion ? ' si abre una nueva edici\u00f3n,' : '') + ' antes del cierre de tus favoritos y cuando salgan tus resultados.'
         + (auth() ? '' : ' Te vamos a pedir que confirmes el correo.'))
       + '<div class="fc-inv-ops">' + formMail('inv') + '</div>'
       + '<div class="fc-inv-pie fc-inv-pie-der"><button type="button" data-inv="cerrar">Ahora no</button></div>', 'mail');
     c.setAttribute('data-motivo', part ? 'participe' : 'favorito');
-    medir('sync_tarjeta', { tipo: 'mail', motivo: via || (part ? 'participe' : 'favorito') });
+    medir('sync_tarjeta', { tipo: 'mail', motivo: via || motivoDe(part) });
   }
 
   // ---------- Volver a ofrecer los avisos al entrar a Mis favoritos ----------
@@ -1083,8 +1106,8 @@ try {
 
   // ---------- Recuadro de la página de favoritos: <div id="fc-sync-box"></div> ----------
   function pintar() {
-    var box = document.getElementById('fc-sync-box'); if (!box) return;
     setTimeout(function () { try { window.dispatchEvent(new CustomEvent('fc-avisos-pintado')); } catch (e) {} }, 0);
+    var box = document.getElementById('fc-sync-box'); if (!box) return;
     var a = auth(), c = codigo(), av = htmlAvisos(), sync;
     if (a) {
       sync =
@@ -1215,7 +1238,7 @@ try {
     vinculado: vinculado, invitar: invitar, botonGoogle: montarBotonGoogle,
     estadoAvisos: estadoAvisos, ofrecerAvisos: ofrecerAvisos,
     // true si a este usuario le va a llegar el aviso de resultados (push con concursos activo, o mail confirmado)
-    avisaResultados: function () { return vinculado() && ((avisosConcedidos() && !sinSuscripcion && ls(K_PREFC) !== '0') || mailActivo()); }
+    avisaResultados: recibeAvisos, avisarEdicion: avisarEdicion
   };
 })();
 } catch (e) { console.error('[fc-concursos.js bloque 1]', e); }

@@ -981,14 +981,30 @@ window.addEventListener('load', function() {
 });
 } catch (e) { console.error('[fc-core.js bloque 5]', e); }
 // === Badge "Mis favoritos" en menú y widget ===
+// Favoritos ocultos (2026-12-23): "Limpiar vencidos" no borra nada, solo deja de mostrarlos en este navegador. La lista completa se
+// conserva (y sigue en la nube) para poder avisar si abre una nueva edición. fc_fav_ocultos = {id: estado al ocultarlo}. Uno deja de
+// estar oculto si cambia de estado o de fecha de cierre. La clave no empieza con "fav_" para que la sincronización no la lea.
+function fcOcultosLeer() {
+  try { var o = JSON.parse(localStorage.getItem('fc_fav_ocultos') || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; }
+  catch (e) { return {}; }
+}
+function fcOcultosGuardar(o) { try { localStorage.setItem('fc_fav_ocultos', JSON.stringify(o)); } catch (e) {} }
+function fcOculto(id, estado, ocultos) {
+  if (ocultos[id] !== estado) return false;
+  var t = new Date(), p = function (n) { return String(n).padStart(2, '0'); }, f = '';
+  try { f = localStorage.getItem('fav_fecha_' + id) || ''; } catch (e) {}
+  return !!f && f < t.getFullYear() + '-' + p(t.getMonth() + 1) + '-' + p(t.getDate());
+}
+function fcOcultoMostrar(id) { var o = fcOcultosLeer(); if (id in o) { delete o[id]; fcOcultosGuardar(o); } }
+
 function actualizarFavBadge() {
   var hoy = new Date(); hoy.setHours(0,0,0,0);
   var limite = new Date(hoy); limite.setDate(limite.getDate() + 7);
-  var total = 0, porVencer = 0;
+  var total = 0, porVencer = 0, ocultos = fcOcultosLeer();
   for (var i = 0; i < localStorage.length; i++) {
     var k = localStorage.key(i);
     if (k.indexOf('fav_') === 0 && k.indexOf('fav_fecha_') !== 0) {
-      if (parseInt(localStorage.getItem(k), 10) === 1) {
+      if (parseInt(localStorage.getItem(k), 10) === 1 && !fcOculto(k.replace('fav_', ''), 1, ocultos)) {
         total++;
         var fechaISO = localStorage.getItem('fav_fecha_' + k.replace('fav_', ''));
         if (fechaISO) {
@@ -1258,6 +1274,7 @@ function toggleFavIndividual(pageId) {
   }
 
   localStorage.setItem('fav_' + pageId, estado);
+  fcOcultoMostrar(pageId);
   fcMeGusta(pageId, antes, estado);
   
   // Guardar fecha si estamos marcando como favorito
@@ -1293,6 +1310,7 @@ function togglePartIndividual(pageId) {
   }
 
   localStorage.setItem('fav_' + pageId, estado);
+  fcOcultoMostrar(pageId);
   fcMeGusta(pageId, antes, estado);
   
   // Guardar fecha si estamos marcando como participado
@@ -1328,6 +1346,7 @@ function renderizarIconosIndividuales(pageId) {
   var mgBadge = mg > 0 ? '<span class="fc-mg" title="' + fcMgTitulo(mg) + '">' + fcMgTexto(mg) + '</span>' : '';
   
   fcPsSync(pageId, estado, mg);
+  try { window.dispatchEvent(new CustomEvent('fc-fav-estado')); } catch (e) {}   // recuadro de ficha cerrada (fc-cl.js)
   container.innerHTML = '<span class="icon-circle-individual icon-share-ind" onclick="customshare_toggle(this)" data-url="' + window.location.href + '" data-title="' + document.title.replace(/"/g, "&quot;") + '" title="Compartir"><i class="fa-solid fa-share-nodes"></i></span>' + '<span class="icon-circle-individual icon-fav-ind ' + favActive + '" onclick="toggleFavIndividual(\'' + pageId + '\')" title="' + titleFav + (mg > 0 ? ' · ' + fcMgTitulo(mg) : '') + '"><i class="fa-solid fa-heart"></i>' + mgBadge + '</span>' + labelFav + '<span class="icon-circle-individual icon-part-ind ' + partActive + '" onclick="togglePartIndividual(\'' + pageId + '\')" title="' + titlePart + '"><i class="fa-solid fa-check"></i></span>' + labelPart;
 }
 
