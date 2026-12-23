@@ -320,7 +320,7 @@ try {
 
     if (hoy > fechaCierre) {
       badge.className += ' fav-badge--warn';
-      badge.style.cssText = 'display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:99px;margin-left:10px;vertical-align:middle;background:#c0392b;border:1px solid #e74c3c;color:#fff;text-decoration:none;';
+      badge.style.cssText = 'display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:99px;margin-left:10px;vertical-align:middle;background:#c0392b;border:1px solid #e74c3c;color:#fff !important;text-decoration:none;';
       badge.innerHTML = "<span style='" + dotBase + "background:#b45f06;'></span>Cerrado";
       badge.href = '/p/concursos.html';
       badge.setAttribute('aria-label', 'Convocatoria cerrada, ver concursos abiertos');
