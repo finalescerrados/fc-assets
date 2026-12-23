@@ -1,4 +1,5 @@
-/*! finalescerrados.com · fc-cl.js · fc-assets v10.53 · bloques propios de las fichas /p/cl-.
+/*! finalescerrados.com · fc-cl.js · fc-assets v10.56 · bloques propios de las fichas /p/cl-.
+   Bloque 1 (2026-12-23): los relacionados son concursos abiertos del mismo género a los que el visitante se puede presentar.
    Bloque 4 (2026-11-30): botón "Preparar mi envío". Cada sentencia ejecutable va en su propio try/catch: si un bloque falla, los demás siguen corriendo. */
 
 /* ── bloque 1/3 · PÁGINAS RELACIONADAS (p/cl-) ── */
@@ -12,6 +13,7 @@ try {
 
   var pais = '';
   var genero = '';
+  var generoCompleto = '';
 
   var rows = document.querySelectorAll('.recuadro-concurso table tr');
   rows.forEach(function(tr) {
@@ -22,7 +24,7 @@ try {
     var cls = icon.className;
     var val = tds[1].textContent.trim().toLowerCase();
     if (cls.indexOf('fa-map-marker') !== -1) pais = val.split(/[,(]/)[0].trim();
-    if (cls.indexOf('fa-tags') !== -1) genero = val.split(/[,(]/)[0].trim();
+    if (cls.indexOf('fa-tags') !== -1) { generoCompleto = val; genero = val.split(/[,(]/)[0].trim(); }
   });
 
   if (!pais && !genero) return;
@@ -63,6 +65,13 @@ try {
       title.textContent = item.title;
       content.appendChild(title);
 
+      if (item.nota) {
+        var nota = document.createElement('span');
+        nota.style.cssText = 'display:block;margin-top:6px;font-size:12px;line-height:18px;text-align:center;opacity:.8';
+        nota.textContent = item.nota;
+        content.appendChild(nota);
+      }
+
       card.appendChild(content);
       grid.appendChild(card);
     });
@@ -95,46 +104,154 @@ try {
     });
   }
 
-  var cbName = '_prel_cb_' + Date.now();
-  var feedSrc = blogUrl + '/feeds/pages/summary?alt=json-in-script&max-results=50&q=' + encodeURIComponent(pais || genero) + '&callback=' + cbName;
+  // ── Concursos abiertos: los publica fxRelacionados.py en /envio/cl-abiertos.json (Worker, KV) ──
+  // Fila: [ficha sin "cl-", nombre, cierre aammdd, géneros, país, quiénes ('' = cualquiera; 'ES,MX' = solo esos países)]
+  // Mismas letras y mismo orden que GENEROS en fxRelacionados.py: si cambian ahí, cambiarlas acá.
+  var RE_GENEROS = [
+    ['m', /microrr|microcuent|microfic|minific|nanorr/], ['c', /cuento|relato|narrativ|narracion|prosa|ficcion/],
+    ['p', /poe[mst]|haiku|soneto|verso|aforismo|liric/], ['n', /novel/], ['e', /ensay|investig|monograf|tesis/],
+    ['t', /teatr|dramat|guion|monologo/], ['k', /comic|album|ilustra|historieta|manga|grafic/], ['i', /infantil|juvenil|\blij\b/],
+    ['a', /\bcarta|epistol/], ['r', /periodis|cronica|reportaje|articulo/], ['b', /biograf|testimoni|memoria/], ['o', /publicad|editad/]
+  ];
+  var MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
-  window[cbName] = function() {
-    var json = arguments[0];
-    delete window[cbName];
-    var s = document.getElementById(cbName);
-    if (s) s.parentNode.removeChild(s);
-    if (!json || !json.feed || !json.feed.entry) return;
+  function plano(t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); }
 
-    var scored = [];
-    json.feed.entry.forEach(function(entry) {
-      var entryUrl = '';
-      for (var i = 0; i < entry.link.length; i++) {
-        if (entry.link[i].rel === 'alternate') { entryUrl = entry.link[i].href; break; }
-      }
-      if (!entryUrl) return;
-      if (entryUrl.indexOf('/p/cl-') === -1) return;
-      if (entryUrl.split('?')[0].replace(/\/$/, '') === currentUrl) return;
+  function letras(texto) {
+    var t = plano(texto), pos = [];
+    var sinMicro = t.replace(/microrrelat/g, '___________');   // «microrrelato» no cuenta como relato
+    RE_GENEROS.forEach(function (g, i) { var k = (g[0] === 'c' ? sinMicro : t).search(g[1]); if (k !== -1) pos.push([k, i, g[0]]); });
+    pos.sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; });
+    return (/\btodos\b/.test(t) ? '*' : '') + pos.map(function (x) { return x[2]; }).join('');
+  }
 
-      var score = 0;
-      var txt = entry.title.$t.toLowerCase();
-      if (pais   && txt.indexOf(pais)   !== -1) score += 2;
-      if (genero && txt.indexOf(genero) !== -1) score += 2;
-      if (score === 0) score = 1;
+  function fechaDe(f) { return new Date(2000 + +f.slice(0, 2), +f.slice(2, 4) - 1, +f.slice(4, 6), 23, 59); }
 
-      scored.push({ title: entry.title.$t, url: entryUrl, score: score });
+  function elegir(datos) {
+    var mias = letras(generoCompleto), principal = mias.replace('*', '').charAt(0);
+    var miFicha = location.pathname.replace(/^\/p\/cl-|\.html$/g, '');
+    var visitante = String(window.FC_COUNTRY || '').toUpperCase();
+    var miPais = plano(pais), limite = Date.now() + 86400000;   // no los que cierran hoy
+    var lista = [];
+    datos.c.forEach(function (c, i) {
+      if (c[0] === miFicha || fechaDe(c[2]) < limite) return;
+      if (c[5] && c[5].split(',').indexOf(visitante) === -1) return;   // es para otro país (o no se sabe el del visitante)
+      var p = 0, g = c[3];
+      if (principal && g.charAt(0) === principal) p = 6;               // mismo género principal
+      else if (principal && g.indexOf(principal) !== -1) p = 4;
+      else if (mias.replace('*', '').split('').some(function (l) { return g.indexOf(l) !== -1; })) p = 3;
+      else if (g.indexOf('*') !== -1 || !principal) p = 2;             // acepta cualquier género, o la ficha no dice cuál
+      else if ((principal === 'm' && g.indexOf('c') !== -1) || (principal === 'c' && g.indexOf('m') !== -1)) p = 2;
+      if (!p) return;
+      if (miPais && c[4] === miPais) p += 1;
+      if (c[5]) p += 1;                                                // pensado para el país de quien lee
+      lista.push([p, i, c]);                                           // i: del más popular al menos popular
     });
+    lista.sort(function (a, b) { return b[0] - a[0] || a[1] - b[1]; });
+    return lista.map(function (x) {
+      var f = fechaDe(x[2][2]);
+      return { title: x[2][1], url: '/p/cl-' + x[2][0] + '.html',
+               nota: 'Cierra el ' + f.getDate() + ' de ' + MESES[f.getMonth()] + (f.getFullYear() !== new Date().getFullYear() ? ' de ' + f.getFullYear() : '') };
+    });
+  }
 
-    scored.sort(function(a, b) { return b.score - a.score; });
-    renderizar(scored.slice(0, 3));
-  };
+  // Ficha cerrada: el lugar se reserva apenas carga este archivo, para que el texto de abajo no se mueva después
+  function reservar() {
+    var ag = document.querySelector('.link-agendar[data-fecha]');
+    var m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(ag ? ag.getAttribute('data-fecha') : '');
+    var ref = document.querySelector('.entry-content .resultado-concurso') || document.querySelector('.entry-content .recuadro-concurso');
+    if (!m || !ref || new Date(+m[3], +m[2] - 1, +m[1], 23, 59) >= new Date()) return null;
+    var st = document.createElement('style');
+    st.textContent = '#fc-siguen{margin:26px 0;padding:14px 16px;border-left:3px solid #a80000;background:rgba(127,127,127,.08);min-height:276px;box-sizing:border-box;text-align:left}'
+      + '#fc-siguen b{display:block;font-size:15px;line-height:22px;margin:0 0 6px}'
+      + '#fc-siguen a{color:#a80000!important;text-decoration:none!important}#fc-siguen a:hover{text-decoration:underline!important}'
+      + '#fc-siguen .fc-sg{display:block;padding:8px 0;border-top:1px solid rgba(127,127,127,.25);font-size:15px;line-height:21px;font-weight:600}'
+      + '#fc-siguen small{display:block;font-size:12px;line-height:18px;font-weight:400;color:#666}'
+      + '#fc-siguen .fc-sg-t{display:inline-block;margin-top:8px;font-size:13px;line-height:24px}'
+      + 'body.dark-mode #fc-siguen a{color:#ff6b6b!important}body.dark-mode #fc-siguen small{color:#aaa}';
+    document.head.appendChild(st);
+    var caja = document.createElement('nav');
+    caja.id = 'fc-siguen';
+    caja.setAttribute('aria-label', 'Concursos abiertos parecidos');
+    caja.innerHTML = '<b>Este concurso ya cerró. Estos siguen abiertos:</b>';
+    ref.parentNode.insertBefore(caja, ref.nextSibling);
+    return caja;
+  }
 
-  var sc = document.createElement('script');
-  sc.id = cbName;
-  sc.fetchPriority = 'low'; // contenido debajo del fold, no crítico para el primer render
-  sc.src = feedSrc;
-  sc.async = true;
-  sc.onerror = function() { delete window[cbName]; };
-  idle(function () { document.body.appendChild(sc); });
+  function llenar(caja, items, datos) {
+    items.forEach(function (it) {
+      var a = document.createElement('a'), s = document.createElement('small');
+      a.className = 'fc-sg'; a.href = it.url; a.textContent = it.title;
+      s.textContent = it.nota; a.appendChild(s);
+      caja.appendChild(a);
+    });
+    var g = datos.g && datos.g[letras(generoCompleto).replace('*', '').charAt(0)];
+    var t = document.createElement('a');
+    t.className = 'fc-sg-t';
+    t.href = g ? '/p/' + g[1] + '.html' : '/p/concursos.html';
+    t.textContent = g ? 'Ver todos los de ' + g[0] : 'Ver todos los concursos abiertos';
+    caja.appendChild(t);
+  }
+
+  // Si la lista no está (o quedó vieja), el buscador de Blogger de siempre, ahora sin los cerrados
+  function porBuscador() {
+    var cbName = '_prel_cb_' + Date.now();
+    var feedSrc = blogUrl + '/feeds/pages/summary?alt=json-in-script&max-results=50&q=' + encodeURIComponent(pais || genero) + '&callback=' + cbName;
+
+    window[cbName] = function() {
+      var json = arguments[0];
+      delete window[cbName];
+      var s = document.getElementById(cbName);
+      if (s) s.parentNode.removeChild(s);
+      if (!json || !json.feed || !json.feed.entry) return;
+
+      var scored = [];
+      json.feed.entry.forEach(function(entry) {
+        var entryUrl = '';
+        for (var i = 0; i < entry.link.length; i++) {
+          if (entry.link[i].rel === 'alternate') { entryUrl = entry.link[i].href; break; }
+        }
+        if (!entryUrl) return;
+        if (entryUrl.indexOf('/p/cl-') === -1) return;
+        if (entryUrl.split('?')[0].replace(/\/$/, '') === currentUrl) return;
+        if (/\s·\s(?:Ganadores|Resultado)$/.test(entry.title.$t)) return;                     // ya tiene resultado
+        var fc = /Cierra\s+(\d{1,2})\/(\d{1,2})\/(\d{4})/i.exec(entry.title.$t);
+        if (!fc || new Date(+fc[3], +fc[2] - 1, +fc[1], 23, 59) < new Date()) return;           // cerrado o sin fecha
+
+        var score = 0;
+        var txt = entry.title.$t.toLowerCase();
+        if (pais   && txt.indexOf(pais)   !== -1) score += 2;
+        if (genero && txt.indexOf(genero) !== -1) score += 2;
+        if (score === 0) score = 1;
+
+        scored.push({ title: entry.title.$t, url: entryUrl, score: score });
+      });
+
+      scored.sort(function(a, b) { return b.score - a.score; });
+      renderizar(scored.slice(0, 3));
+    };
+
+    var sc = document.createElement('script');
+    sc.id = cbName;
+    sc.fetchPriority = 'low'; // contenido debajo del fold, no crítico para el primer render
+    sc.src = feedSrc;
+    sc.async = true;
+    sc.onerror = function() { delete window[cbName]; };
+    idle(function () { document.body.appendChild(sc); });
+  }
+
+  var caja = reservar();
+  function sinLista() { if (caja) caja.remove(); porBuscador(); }
+  if (!window.fetch) { sinLista(); return; }
+  fetch('/envio/cl-abiertos.json', { credentials: 'omit' })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (datos) {
+      var items = datos && datos.v === 1 && datos.c ? elegir(datos) : [];
+      if (items.length < 3) { sinLista(); return; }
+      if (caja) { llenar(caja, items.slice(0, 3), datos); items = items.slice(3); }
+      renderizar(items.slice(0, 3));
+    })
+    .catch(function (e) { console.warn('[fc-cl.js] relacionados:', e); if (!document.querySelector('.related-posts')) sinLista(); });
 })();
 } catch (e) { console.error('[fc-cl.js bloque 1]', e); }
 //

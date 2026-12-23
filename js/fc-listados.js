@@ -1,4 +1,4 @@
-/*! finalescerrados.com · fc-listados.js · fc-assets v10.18 · JS de los listados (antes inline en ConcursosPost.py). El tema lo carga en /p/concursos-literarios-*.
+/*! finalescerrados.com · fc-listados.js · fc-assets v10.56 · JS de los listados (antes inline en ConcursosPost.py). El tema lo carga en /p/concursos-literarios-*.
    Cada sentencia ejecutable va en su propio try/catch: si un bloque falla, los demás siguen corriendo. */
 
 /* Se saltea si la página no tiene panel de filtros (índices como "por país") o si este JS ya corrió:
@@ -1216,6 +1216,54 @@ if (!__fcListadosSkip) try {
   else boot();
 })();
 } catch (e) { console.error('[fc-listados.js bloque 4]', e); }
+
+/* ── bloque 5 · tarjeta "¿Buscás algo más puntual?" (2026-12-23) ──
+   ConcursosPost.py la imprime a mitad del listado, lejos de los anuncios. Con filtros u otro orden, el tema reparte los
+   anuncios de nuevo: acá se corre la tarjeta si quedó a menos de 2 concursos de alguno. */
+if (!__fcListadosSkip) try {
+(function () {
+  'use strict';
+  var salto = document.getElementById('fc-salto');
+  if (!salto) return;
+  var DESDE = 8, DISTANCIA = 2;
+
+  function anuncioDespues(card) {   // ¿hay un anuncio a la vista entre esta tarjeta y la siguiente?
+    for (var n = card.nextElementSibling; n && !n.classList.contains('recuadro'); n = n.nextElementSibling) {
+      if (n.style.display !== 'none' && n.querySelector && n.querySelector('ins.adsbygoogle')) return true;
+    }
+    return false;
+  }
+
+  function ubicar() {
+    var cards = Array.prototype.filter.call(document.querySelectorAll('.entry-content .recuadro[id]'), function (c) {
+      return !c.classList.contains('fc-hidden');
+    });
+    var ads = cards.map(anuncioDespues), total = cards.length;
+    function sirve(p) {   // p = cantidad de concursos que quedan arriba de la tarjeta
+      if (p < DESDE || p > total - DISTANCIA) return false;
+      for (var k = p - DISTANCIA + 1; k < p + DISTANCIA; k++) if (ads[k - 1]) return false;
+      return true;
+    }
+    var actual = 0;
+    if (salto.isConnected) cards.forEach(function (c, i) {
+      if (c.compareDocumentPosition(salto) & Node.DOCUMENT_POSITION_FOLLOWING) actual = i + 1;
+    });
+    if (salto.style.display !== 'none' && actual && sirve(actual) && actual < 20) return;
+    var p = DESDE;
+    while (p <= total && !sirve(p)) p++;
+    if (p > total) { salto.style.display = 'none'; return; }
+    var ref = cards[p - 1];
+    while (ref.nextElementSibling && ref.nextElementSibling.nodeName === 'BR') ref = ref.nextElementSibling;
+    ref.parentNode.insertBefore(salto, ref.nextSibling);
+    salto.style.display = '';
+  }
+
+  // Después de que el tema reparte los anuncios (en load y 50 ms después de cada filtro)
+  document.addEventListener('fc:filtrado', function () { setTimeout(ubicar, 150); });
+  if (document.readyState === 'complete') setTimeout(ubicar, 300);
+  else window.addEventListener('load', function () { setTimeout(ubicar, 300); });
+})();
+} catch (e) { console.error('[fc-listados.js bloque 5]', e); }
 
 /* ── clics que llegaron antes de que cargara este archivo (los guarda el stub inline del tema) ── */
 if (window.fcFlushQ) { try { window.fcFlushQ(); } catch (e) { console.error(e); } }
