@@ -1,5 +1,6 @@
-/*! finalescerrados.com · fc-cl.js · fc-assets v10.57 · bloques propios de las fichas /p/cl-.
+/*! finalescerrados.com · fc-cl.js · fc-assets v10.59 · bloques propios de las fichas /p/cl-.
    Bloque 1 (2026-12-23): los relacionados son concursos abiertos del mismo género a los que el visitante se puede presentar.
+   Bloque 2 (2026-12-23): sin popup de convocatoria cerrada; la etiqueta "Cerrado" baja al recuadro de concursos abiertos.
    Bloque 4 (2026-11-30): botón "Preparar mi envío". Cada sentencia ejecutable va en su propio try/catch: si un bloque falla, los demás siguen corriendo. */
 
 /* ── bloque 1/3 · PÁGINAS RELACIONADAS (p/cl-) ── */
@@ -281,106 +282,16 @@ try {
 
   if (window.location.pathname.indexOf('/p/cl-') === -1) return;
 
-  var enlaces = [
-    { texto: 'Todos los concursos', url: '/p/concursos.html', icono: 'fa-infinity' },
-    { texto: 'Populares', url: '/p/concursos-literarios-mas-populares-hoy.html', icono: 'fa-fire' },
-    { texto: 'Nuevos', url: '/p/concursos-literarios-agregados-esta.html', icono: 'fa-calendar-week' },
-    { texto: 'Envío electrónico', url: '/p/concursos-literarios-que-permiten-envio.html', icono: 'fa-wifi' }
-  ];
-
-  function posicionarPopover(popover, ancla) {
-    var rect = ancla.getBoundingClientRect();
-    var top = rect.bottom + window.scrollY + 8;
-    var left = rect.left + window.scrollX;
-
-    // evitar que se salga por la derecha en mobile
-    var maxLeft = window.scrollX + document.documentElement.clientWidth - popover.offsetWidth - 12;
-    if (left > maxLeft) left = Math.max(window.scrollX + 12, maxLeft);
-
-    popover.style.top = top + 'px';
-    popover.style.left = left + 'px';
-  }
-
-  function mostrarPopover(ancla) {
-    if (document.getElementById('fc-concurso-cerrado-popover')) return;
-
-    var popover = document.createElement('div');
-    popover.id = 'fc-concurso-cerrado-popover';
-    popover.className = 'fc-popover-card';
-    popover.setAttribute('role', 'dialog');
-    popover.setAttribute('aria-label', 'Convocatoria cerrada');
-
-    var closeBtn = document.createElement('button');
-    closeBtn.className = 'fc-popover-close';
-    closeBtn.innerHTML = '&times;';
-    closeBtn.setAttribute('aria-label', 'Cerrar');
-    closeBtn.onclick = cerrarPopover;
-    popover.appendChild(closeBtn);
-
-    var titulo = document.createElement('h3');
-    titulo.className = 'fc-popover-title';
-    titulo.textContent = '⏰ Convocatoria cerrada';
-    popover.appendChild(titulo);
-
-    var mensaje = document.createElement('p');
-    mensaje.className = 'fc-popover-text';
-    mensaje.textContent = 'Este concurso ya no acepta trabajos. Mirá otras convocatorias abiertas:';
-    popover.appendChild(mensaje);
-
-    var lista = document.createElement('ul');
-    lista.className = 'fc-popover-links';
-    enlaces.forEach(function(item) {
-      var li = document.createElement('li');
-      var a = document.createElement('a');
-      a.href = item.url;
-      a.innerHTML = '<i class="fas ' + item.icono + '"></i> ' + item.texto;
-      li.appendChild(a);
-      lista.appendChild(li);
-    });
-    popover.appendChild(lista);
-
-    document.body.appendChild(popover);
-    posicionarPopover(popover, ancla);
-
-    // listeners de cierre
-	document.addEventListener('click', clickAfuera, true);
-    document.addEventListener('keydown', escKey);
-    window.addEventListener('resize', onReposicionarThrottled);
-    window.addEventListener('scroll', onReposicionarThrottled, { passive: true });
-
-    var reposicionarTicking = false;
-    function onReposicionar() { posicionarPopover(popover, ancla); }
-    function onReposicionarThrottled() {
-      if (reposicionarTicking) return;
-      reposicionarTicking = true;
-      requestAnimationFrame(function() {
-        onReposicionar();
-        reposicionarTicking = false;
-      });
-    }
-    popover._onReposicionar = onReposicionarThrottled;
-  }
-
-  function clickAfuera(e) {
-    var popover = document.getElementById('fc-concurso-cerrado-popover');
-    if (!popover) return;
-    if (!popover.contains(e.target) && e.target.id !== 'fav-badge-widget' && !e.target.closest('#fav-badge-widget')) {
-      cerrarPopover();
-    }
-  }
-
-  function escKey(e) {
-    if (e.key === 'Escape') cerrarPopover();
-  }
-
-  function cerrarPopover() {
-    var popover = document.getElementById('fc-concurso-cerrado-popover');
-    if (!popover) return;
-    document.removeEventListener('click', clickAfuera, true);
-    document.removeEventListener('keydown', escKey);
-    window.removeEventListener('resize', popover._onReposicionar);
-    window.removeEventListener('scroll', popover._onReposicionar);
-    popover.remove();
+  // La etiqueta "Cerrado" lleva al recuadro de concursos abiertos (bloque 1). Si no está, el enlace sigue a la lista completa.
+  function irAAbiertos(e) {
+    var caja = document.getElementById('fc-siguen');
+    if (!caja || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    var quieto = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    caja.setAttribute('tabindex', '-1');
+    caja.style.outline = 'none';
+    caja.focus({ preventScroll: true });
+    caja.scrollIntoView({ behavior: quieto ? 'auto' : 'smooth', block: 'center' });
   }
 
   function initBadge(link) {
@@ -401,7 +312,7 @@ try {
     var td = link.parentNode.nextElementSibling;
     if (!td) return;
 
-    var badge = document.createElement('span');
+    var badge = document.createElement(hoy > fechaCierre ? 'a' : 'span');
     badge.id = 'fav-badge-widget';
     badge.className = 'fav-badge';
 
@@ -409,27 +320,14 @@ try {
 
     if (hoy > fechaCierre) {
       badge.className += ' fav-badge--warn';
-      badge.style.cssText = 'display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:99px;margin-left:10px;vertical-align:middle;background:#c0392b;border:1px solid #e74c3c;color:#fff;cursor:pointer;';
+      badge.style.cssText = 'display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:99px;margin-left:10px;vertical-align:middle;background:#c0392b;border:1px solid #e74c3c;color:#fff;text-decoration:none;';
       badge.innerHTML = "<span style='" + dotBase + "background:#b45f06;'></span>Cerrado";
-      badge.setAttribute('tabindex', '0');
-      badge.setAttribute('aria-label', 'Convocatoria cerrada, ver alternativas');
+      badge.href = '/p/concursos.html';
+      badge.setAttribute('aria-label', 'Convocatoria cerrada, ver concursos abiertos');
+      badge.addEventListener('click', irAAbiertos);
 
       td.appendChild(badge);
       link.setAttribute('data-badge', 'ok');
-
-      badge.addEventListener('click', function(e) {
-        e.stopPropagation();
-        mostrarPopover(badge);
-      });
-      badge.addEventListener('keydown', function(e) {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          mostrarPopover(badge);
-        }
-      });
-
-      // Auto-mostrar una sola vez, con delay corto, sin bloquear lectura
-      setTimeout(function() { mostrarPopover(badge); }, 4000);
 
     } else {
       badge.className += ' fav-badge--ok';
