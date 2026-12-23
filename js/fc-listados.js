@@ -1,4 +1,4 @@
-/*! finalescerrados.com · fc-listados.js · fc-assets v10.56 · JS de los listados (antes inline en ConcursosPost.py). El tema lo carga en /p/concursos-literarios-*.
+/*! finalescerrados.com · fc-listados.js · fc-assets v10.65 · JS de los listados (antes inline en ConcursosPost.py). El tema lo carga en /p/concursos-literarios-*.
    Cada sentencia ejecutable va en su propio try/catch: si un bloque falla, los demás siguen corriendo. */
 
 /* Se saltea si la página no tiene panel de filtros (índices como "por país") o si este JS ya corrió:
@@ -521,6 +521,8 @@ function fcExtract() {
         fcAdd(k.tipo === 'edad' ? c.edades : c.residencias, k.val);
       });
     }
+    // subgéneros que marca ConcursosPost (p. ej. "Novela corta"): se filtran como un género más
+    (card.getAttribute('data-sub') || '').split('|').forEach(function(v) { fcAdd(c.generos, v); });
     var ic = card.querySelector('table td:first-child a i');
     if (ic) {
       if (ic.classList.contains('fa-wifi'))     c.envio = 'electronico';
@@ -678,6 +680,7 @@ function fcRenderGrupo(g) {
   var wrap = document.getElementById(g.el);
   if (!wrap) return;
   var cnt = fcConteo(g), sel = fcState[g.key];
+  g.cnt = cnt;
   var vals = g.orden.concat(Array.from(sel).filter(function(v) { return g.orden.indexOf(v) === -1; }));
   // País del visitante primero (y destacado) si hay concursos de ese país
   var mio = (g.key === 'paises' && fcMiPais && (cnt[fcMiPais] || sel.has(fcMiPais))) ? fcMiPais : '';
@@ -699,6 +702,35 @@ function fcRenderGrupo(g) {
   });
   var sub = document.getElementById(g.el.replace('fc-chips-', 'fc-sub-'));
   if (sub) sub.style.display = wrap.children.length ? '' : 'none';
+}
+
+/* ─── ATAJOS (#fc-atajos) ───
+   Botones a la vista con los géneros o países más frecuentes. No son otro filtro: marcan y
+   desmarcan las mismas opciones del panel (fcState), así que siempre muestran lo mismo.
+   Los escribe ConcursosPost.py; acá solo se les da vida. */
+function fcAtajos() {
+  return Array.prototype.slice.call(document.querySelectorAll('#fc-atajos .fc-chip[data-k]')).map(function(b) {
+    var g = FC_GRUPOS.filter(function(x) { return x.key === b.getAttribute('data-k'); })[0];
+    var v = b.getAttribute('data-v') || '';
+    return { b: b, g: g, v: g && g.key === 'paises' ? fcPais(v) : v };
+  }).filter(function(x) { return x.g && x.v; });
+}
+function fcRenderAtajos() {
+  fcAtajos().forEach(function(x) {
+    var sel = fcState[x.g.key], on = sel.has(x.v), n = (x.g.cnt || {})[x.v] || 0;
+    x.b.classList.toggle('active', on);
+    x.b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    x.b.disabled = !n && !on;   // sin resultados queda en su lugar, apagado: la fila no salta
+    x.b.querySelector('.fc-chip-n').textContent = n;
+    x.b.onclick = function() {
+      var activo = x.b.classList.toggle('active');
+      x.b.setAttribute('aria-pressed', activo ? 'true' : 'false');
+      fcLuego(function() {
+        if (sel.has(x.v)) sel.delete(x.v); else sel.add(x.v);
+        fcApply();
+      });
+    };
+  });
 }
 
 function fcParaMiPais(c) {
@@ -893,6 +925,7 @@ window.fcApply = function() {
   });
 
   FC_GRUPOS.forEach(fcRenderGrupo);
+  fcRenderAtajos();
   fcRenderAbiertos();
   fcRenderQuick();
 
@@ -1104,7 +1137,9 @@ function fcInit() {
   if (qs === null) { try { qs = sessionStorage.getItem(FC_KEY); } catch(e) { qs = null; } }
   if (qs) {
     fcCargar(new URLSearchParams(qs));
-    if (fcActivos().length) {
+    // con filtros puestos el panel arranca abierto, salvo que todos estén a la vista en los atajos
+    var aLaVista = fcAtajos().filter(function(x) { return fcState[x.g.key].has(x.v); }).length;
+    if (fcActivos().length > aLaVista) {
       fcPanelOpen = true;
       document.getElementById('fc-filtros-wrap').classList.add('open');
     }
