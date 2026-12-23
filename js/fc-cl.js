@@ -1,11 +1,11 @@
-/*! finalescerrados.com · fc-cl.js · fc-assets v10.62 · bloques propios de las fichas /p/cl-.
+/*! finalescerrados.com · fc-cl.js · fc-assets v10.63 · bloques propios de las fichas /p/cl-.
    Bloque 1 (2026-12-23): los relacionados son concursos abiertos del mismo género a los que el visitante se puede presentar.
-   Bloque 1 (2026-12-23, v10.61): en fichas cerradas, botón «Avisame de la próxima edición» dentro del recuadro #fc-siguen.
+   Bloque 1 (2026-12-23, v10.61): en fichas cerradas, botón «Avisame si vuelve a abrir» dentro del recuadro #fc-siguen.
    Bloque 2 (2026-12-23): sin popup de convocatoria cerrada; la etiqueta "Cerrado" baja al recuadro de concursos abiertos.
    Bloque 4 (2026-11-30): botón "Preparar mi envío". Cada sentencia ejecutable va en su propio try/catch: si un bloque falla, los demás siguen corriendo. */
 
 // Botón con la estética de los del recuadro de datos (tema y noncritical.css), claro y oscuro. Lo usan «Preparar mi envío»
-// (#fc-envio-cta) y «Avisame si abre una nueva edición» (#fc-edicion-cta).
+// (#fc-envio-cta) y «Avisame si vuelve a abrir» (#fc-edicion-cta).
 function fcClCssBoton() {
   if (document.getElementById('fc-envio-cta-css')) return;
   var st = document.createElement('style'), b = ':is(#fc-envio-cta,#fc-edicion-cta) button';
@@ -209,23 +209,27 @@ try {
       ? '<h4>Este concurso ya cerró</h4><div id="fc-edicion-cta"></div><h4>Estos siguen abiertos</h4>'
       : '<h4>Este concurso ya cerró. Estos siguen abiertos</h4>';
     ref.parentNode.insertBefore(caja, ref.nextSibling);
+    var conFecha = conAviso && !!document.querySelector('.fc-ediciones-anteriores .fc-cuando');
     if (conAviso) avisoEdicion(caja.querySelector('#fc-edicion-cta'));
-    caja.style.minHeight = (conAviso ? 430 : 320) + 'px';   // lugar reservado hasta que llegue la lista
+    caja.style.minHeight = (conFecha ? 490 : conAviso ? 430 : 320) + 'px';   // lugar reservado hasta que llegue la lista
     return caja;
   }
 
-  // «Avisame si abre una nueva edición»: guarda el concurso en favoritos y ofrece los avisos (fcSync.avisarEdicion)
+  // «Avisame si vuelve a abrir»: guarda el concurso en favoritos y ofrece los avisos (fcSync.avisarEdicion)
   function avisoEdicion(cta) {
     fcClCssBoton();
+    // «¿Cuándo vuelve a abrir?» lo escribe ConcursosVincularEdiciones.py al pie, en «Ediciones anteriores»: se muestra acá
+    var p = document.querySelector('.fc-ediciones-anteriores .fc-cuando'), cuando = p ? p.innerHTML + ' ' : '';
+    if (p) p.remove();
     function id() { return typeof obtenerPageIdActual === 'function' ? obtenerPageIdActual() : null; }
     function guardado() { try { return !!id() && getEstado(id()) > 0; } catch (e) { return false; } }
     function pintar() {
       var esta = guardado(), avisa = false;
       try { avisa = esta && window.fcSync.avisaResultados(); } catch (e) {}
       var html = avisa
-        ? '<p>✓ Está en <a href="/p/mis-concursos-favoritos.html">tu lista</a>: si abre una nueva edición, te avisamos.</p>'
-        : '<p>' + (esta ? 'Está en tu lista. Activá los avisos y te contamos si abre una nueva edición.' : 'Si abre una nueva edición, te avisamos.') + '</p>'
-          + '<button type="button"><i class="fa-solid fa-bell" aria-hidden="true"></i> ' + (esta ? 'Activar avisos' : 'Avisame de la próxima edición') + '</button>';
+        ? '<p>' + cuando + '✓ Está en <a href="/p/mis-concursos-favoritos.html">tu lista</a>: si vuelve a abrir, te avisamos.</p>'
+        : '<p>' + cuando + (esta ? 'Está en tu lista. Activá los avisos y te contamos si vuelve a abrir.' : 'Si vuelve a abrir, te avisamos.') + '</p>'
+          + '<button type="button"><i class="fa-solid fa-bell" aria-hidden="true"></i> ' + (esta ? 'Activar avisos' : 'Avisame si vuelve a abrir') + '</button>';
       if (cta.getAttribute('data-html') !== html) { cta.innerHTML = html; cta.setAttribute('data-html', html); }
     }
     cta.addEventListener('click', function (ev) {
@@ -307,7 +311,7 @@ try {
   }
 
   var caja = reservar();
-  function sinLista() {   // sin recomendados: queda solo el aviso de la próxima edición, si corresponde
+  function sinLista() {   // sin recomendados: queda solo el aviso, si corresponde
     if (caja && caja.querySelector('#fc-edicion-cta')) { caja.lastElementChild.remove(); caja.style.minHeight = ''; }
     else if (caja) caja.remove();
     porBuscador();
