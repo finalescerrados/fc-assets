@@ -178,13 +178,15 @@ try {
     var ref = document.querySelector('.entry-content .resultado-concurso') || document.querySelector('.entry-content .recuadro-concurso');
     if (!m || !ref || new Date(+m[3], +m[2] - 1, +m[1], 23, 59) >= new Date()) return null;
     var st = document.createElement('style');
-    st.textContent = '#fc-siguen{margin:26px 0;padding:14px 16px;border-left:3px solid #a80000;background:rgba(127,127,127,.08);min-height:276px;box-sizing:border-box;text-align:left}'
+    st.textContent = '#fc-siguen{margin:27px 0;padding:14px 16px;border-left:3px solid #a80000;background:rgba(127,127,127,.08);min-height:256px;box-sizing:border-box;text-align:left}'
       + '#fc-siguen b{display:block;font-size:15px;line-height:22px;margin:0 0 6px}'
       + '#fc-siguen a{color:#a80000!important;text-decoration:none!important}#fc-siguen a:hover{text-decoration:underline!important}'
       + '#fc-siguen .fc-sg{display:block;padding:8px 0;border-top:1px solid rgba(127,127,127,.25);font-size:15px;line-height:21px;font-weight:600}'
-      + '#fc-siguen small{display:block;font-size:12px;line-height:18px;font-weight:400;color:#666}'
+      + '#fc-siguen small{display:block;font-size:12px;line-height:18px;font-weight:400;color:#666!important}'
       + '#fc-siguen .fc-sg-t{display:inline-block;margin-top:8px;font-size:13px;line-height:24px}'
-      + 'body.dark-mode #fc-siguen a{color:#ff6b6b!important}body.dark-mode #fc-siguen small{color:#aaa}';
+      + 'body.dark-mode #fc-siguen a{color:#ff6b6b!important}body.dark-mode #fc-siguen small{color:#aaa!important}'
+      // las fichas traen un <br /> antes de la NOTA EDITORIAL: con el recuadro en el medio, sumaría un renglón de más
+      + '#fc-siguen+br,#fc-siguen+br+br{display:none}';
     document.head.appendChild(st);
     var caja = document.createElement('nav');
     caja.id = 'fc-siguen';
