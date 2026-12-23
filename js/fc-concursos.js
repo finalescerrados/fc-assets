@@ -1,4 +1,4 @@
-/*! finalescerrados.com · fc-concursos.js · fc-assets v10.62 · sincronización de favoritos (Firebase) y relacionados de los listados.
+/*! finalescerrados.com · fc-concursos.js · fc-assets v10.64 · sincronización de favoritos (Firebase) y relacionados de los listados.
    Cada sentencia ejecutable va en su propio try/catch: si un bloque falla, los demás siguen corriendo. */
 
 /* ── bloque 1/2 · sincronización de favoritos con Firebase (fcSync) ── */
@@ -1247,11 +1247,11 @@ try {
 /* ── bloque 2/2 · entradas del blog relacionadas en listados · solo si: location.pathname.indexOf('/p/concursos') !== -1 ── */
 //
 // ====== ENTRADAS DEL BLOG RELACIONADAS EN LISTADOS (p/concursos) ======
-if (location.pathname.indexOf('/p/concursos') !== -1) try {
+if (/^\/p\/(?:concursos|org-)/.test(location.pathname)) try {
 (function() {
   'use strict';
   var url = window.location.pathname;
-  if (url.indexOf('/p/concursos') === -1) return;
+  if (!/^\/p\/(?:concursos|org-)/.test(url)) return;
 
   var blogUrl = 'https://www.finalescerrados.com';
   var cbName = '_prel_lst_' + Date.now();

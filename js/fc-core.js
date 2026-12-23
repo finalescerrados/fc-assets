@@ -1,4 +1,4 @@
-/*! finalescerrados.com · fc-core.js · fc-assets v10.18 · JS común a todas las páginas (antes inline en el tema).
+/*! finalescerrados.com · fc-core.js · fc-assets v10.64 · JS común a todas las páginas (antes inline en el tema).
    Cada sentencia ejecutable va en su propio try/catch: si un bloque falla, los demás siguen corriendo. */
 
 /* ── bloque 1/25 · antes en el tema: La posición del toast-container es fija por CSS (según altura de la ba ── */
@@ -319,6 +319,7 @@ try {
     if (/^\/\d{4}\/\d{2}\/.+\.html$/.test(p)) return 'post';
     if (p.indexOf('/p/cl-') === 0) return 'cl';
     if (p.indexOf('/p/concursos') === 0) return 'concursos';
+    if (p.indexOf('/p/org-') === 0) return 'organizador';
     if (p.indexOf('/p/') === 0) return 'pagina';
     return 'otro';
   }
@@ -474,7 +475,7 @@ try {
   function esPaginaConcursos() {
     var tp = tipoPagina();
     var p = location.pathname;
-    return tp === 'cl' || tp === 'concursos' || p.indexOf('/p/mis-concursos') === 0 || p.indexOf('/p/publicar-un-conc') === 0;
+    return tp === 'cl' || tp === 'concursos' || tp === 'organizador' || p.indexOf('/p/mis-concursos') === 0 || p.indexOf('/p/publicar-un-conc') === 0;
   }
   function esPaginaApp() { return APPS_ESCRITORES.indexOf(location.pathname) !== -1; }
   var ctxCache = null;
@@ -2051,13 +2052,14 @@ window.addEventListener('load', function() {
     document.head.appendChild(s);
 
   /* ── LISTADOS DE CONCURSOS ── */
-  } else if (/^\/p\/concursos/.test(url)) {
+  } else if (/^\/p\/(?:concursos|org-)/.test(url)) {
     var mainContent = document.querySelector('#Blog1 .entry-content') || document.querySelector('#Blog1');
     if (!mainContent) return;
     var items = [];
     var pos   = 1;
     var vistos = {};
-    mainContent.querySelectorAll('a[href*="/p/cl-"]').forEach(function(a) {
+    // en las páginas de organizadores, solo las tarjetas (abajo enlazan también las ediciones cerradas)
+    mainContent.querySelectorAll((/^\/p\/org-/.test(url) ? '.recuadro[id] ' : '') + 'a[href*="/p/cl-"]').forEach(function(a) {
       var nombre = a.textContent.trim();
       if (!nombre || vistos[a.href]) return;
       vistos[a.href] = 1;
@@ -2721,6 +2723,7 @@ try {
   var tipo = /^\/p\/cl-/.test(p) ? 'ficha'
     : /^\/p\/concursos-literarios-calendario/.test(p) ? 'calendario'
     : /^\/p\/concursos-literarios-/.test(p) ? 'listado'
+    : /^\/p\/org-/.test(p) ? 'organizador'
     : /^\/p\/mis-concursos-favoritos/.test(p) ? 'favoritos' : '';
   if (!tipo) return;
   var UTM = 'utm_source=finalescerrados&utm_medium=referral&utm_campaign=concursos-literarios&utm_content=' + tipo;
