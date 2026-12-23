@@ -1,4 +1,4 @@
-/*! finalescerrados.com · fc-cl.js · fc-assets v10.56 · bloques propios de las fichas /p/cl-.
+/*! finalescerrados.com · fc-cl.js · fc-assets v10.57 · bloques propios de las fichas /p/cl-.
    Bloque 1 (2026-12-23): los relacionados son concursos abiertos del mismo género a los que el visitante se puede presentar.
    Bloque 4 (2026-11-30): botón "Preparar mi envío". Cada sentencia ejecutable va en su propio try/catch: si un bloque falla, los demás siguen corriendo. */
 
@@ -127,10 +127,26 @@ try {
 
   function fechaDe(f) { return new Date(2000 + +f.slice(0, 2), +f.slice(2, 4) - 1, +f.slice(4, 6), 23, 59); }
 
-  function elegir(datos) {
+  // País de quien lee, como en los listados (fc-listados.js): lo guardado en la sesión o /cdn-cgi/trace de Cloudflare.
+  // Si no se sabe, '' (entonces no se recomiendan los que son para un solo país).
+  function paisVisitante() {
+    var c = window.FC_COUNTRY || '';
+    if (!c) { try { c = sessionStorage.getItem('fc_pais') || ''; } catch (e) {} }
+    if (c) return Promise.resolve(c.toUpperCase());
+    return fetch('/cdn-cgi/trace', { credentials: 'omit' })
+      .then(function (r) { return r.ok ? r.text() : ''; })
+      .then(function (t) {
+        var m = /^loc=([A-Z]{2})$/m.exec(t);
+        if (!m) return '';
+        try { sessionStorage.setItem('fc_pais', m[1]); } catch (e) {}
+        return m[1];
+      })
+      .catch(function () { return ''; });
+  }
+
+  function elegir(datos, visitante) {
     var mias = letras(generoCompleto), principal = mias.replace('*', '').charAt(0);
     var miFicha = location.pathname.replace(/^\/p\/cl-|\.html$/g, '');
-    var visitante = String(window.FC_COUNTRY || '').toUpperCase();
     var miPais = plano(pais), limite = Date.now() + 86400000;   // no los que cierran hoy
     var lista = [];
     datos.c.forEach(function (c, i) {
@@ -243,10 +259,13 @@ try {
   var caja = reservar();
   function sinLista() { if (caja) caja.remove(); porBuscador(); }
   if (!window.fetch) { sinLista(); return; }
-  fetch('/envio/cl-abiertos.json', { credentials: 'omit' })
-    .then(function (r) { return r.ok ? r.json() : null; })
-    .then(function (datos) {
-      var items = datos && datos.v === 1 && datos.c ? elegir(datos) : [];
+  Promise.all([
+    fetch('/envio/cl-abiertos.json', { credentials: 'omit' }).then(function (r) { return r.ok ? r.json() : null; }),
+    paisVisitante()
+  ])
+    .then(function (res) {
+      var datos = res[0];
+      var items = datos && datos.v === 1 && datos.c ? elegir(datos, res[1]) : [];
       if (items.length < 3) { sinLista(); return; }
       if (caja) { llenar(caja, items.slice(0, 3), datos); items = items.slice(3); }
       renderizar(items.slice(0, 3));
