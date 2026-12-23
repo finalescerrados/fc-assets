@@ -1,4 +1,4 @@
-/*! finalescerrados.com · fc-concursos.js · fc-assets v10.52 · sincronización de favoritos (Firebase) y relacionados de los listados.
+/*! finalescerrados.com · fc-concursos.js · fc-assets v10.60 · sincronización de favoritos (Firebase) y relacionados de los listados.
    Cada sentencia ejecutable va en su propio try/catch: si un bloque falla, los demás siguen corriendo. */
 
 /* ── bloque 1/2 · sincronización de favoritos con Firebase (fcSync) ── */
@@ -206,12 +206,12 @@ try {
       return '<p class="fc-av-linea fc-av-sub"><i class="fa-solid fa-mobile-screen"></i> '
         + 'En iPhone y iPad el navegador todav\u00eda no nos deja mandarte notificaciones'
         + (mailActivo() ? '.' : ', pero te avisamos por mail: una semana antes y en los \u00faltimos d\u00edas de cada favorito, y cuando salgan tus resultados.') + '</p>'
-        + htmlMailRecuadro(true);
+        + htmlMailRecuadro(true) + HTML_TELEGRAM;
     }
     if (est === 'nosoporta') {
       return '<p class="fc-av-linea fc-av-sub"><i class="fa-solid fa-envelope"></i> '
         + 'Este navegador no muestra notificaciones' + (mailActivo() ? '.' : ', pero te avisamos por mail antes de que cierren tus favoritos y cuando salgan tus resultados.') + '</p>'
-        + htmlMailRecuadro(true);
+        + htmlMailRecuadro(true) + HTML_TELEGRAM;
     }
     if (avisoPend && !vinculado()) {
       return '<div class="fc-av-cta"><i class="fa-solid fa-bell fc-av-ico"></i><div>'
@@ -232,6 +232,11 @@ try {
       + '</div></div>'
       + (vinculado() && (mailActivo() || mailPend() || verMail) ? htmlMailRecuadro() : '');
   }
+
+  // Canal de Telegram de concursos: se ofrece donde el navegador no permite notificaciones. No reemplaza los avisos de sus favoritos.
+  var HTML_TELEGRAM = '<p class="fc-av-linea fc-av-sub"><i class="fab fa-telegram-plane"></i> '
+    + 'Adem\u00e1s, en nuestro <a href="https://t.me/finalescerradosconcursos" target="_blank" rel="noopener noreferrer">canal de Telegram</a> '
+    + 'publicamos concursos destacados y resultados importantes.</p>';
 
   // ---------- Avisos por mail (para quien no puede o no quiere notificaciones del navegador) ----------
   // Google: mailg/<uid> = {ok, t}; el pipeline toma el correo de Firebase Auth. C\u00f3digo: mailk/<c\u00f3digo> = {m, t};
