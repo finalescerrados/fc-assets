@@ -282,11 +282,12 @@ try {
 
   if (window.location.pathname.indexOf('/p/cl-') === -1) return;
 
-  // La etiqueta "Cerrado" lleva al recuadro de concursos abiertos (bloque 1). Si no está, el enlace sigue a la lista completa.
+  // La etiqueta "Cerrado" lleva al recuadro de concursos abiertos (bloque 1). Si no está, va a la lista completa.
+  // El enlace es interno (#fc-siguen) para que AdSense no abra un anuncio a pantalla completa en el medio.
   function irAAbiertos(e) {
     var caja = document.getElementById('fc-siguen');
-    if (!caja || e.ctrlKey || e.metaKey || e.shiftKey) return;
     e.preventDefault();
+    if (!caja) { window.location.href = '/p/concursos.html'; return; }
     var quieto = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
     caja.setAttribute('tabindex', '-1');
     caja.style.outline = 'none';
@@ -322,7 +323,8 @@ try {
       badge.className += ' fav-badge--warn';
       badge.style.cssText = 'display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:99px;margin-left:10px;vertical-align:middle;background:#c0392b;border:1px solid #e74c3c;color:#fff !important;text-decoration:none;';
       badge.innerHTML = "<span style='" + dotBase + "background:#b45f06;'></span>Cerrado";
-      badge.href = '/p/concursos.html';
+      badge.href = '#fc-siguen';
+      badge.setAttribute('data-google-vignette', 'false');
       badge.setAttribute('aria-label', 'Convocatoria cerrada, ver concursos abiertos');
       badge.addEventListener('click', irAAbiertos);
 
