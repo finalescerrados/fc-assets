@@ -1,4 +1,4 @@
-/*! finalescerrados.com · fc-cl.js · fc-assets v10.61 · bloques propios de las fichas /p/cl-.
+/*! finalescerrados.com · fc-cl.js · fc-assets v10.62 · bloques propios de las fichas /p/cl-.
    Bloque 1 (2026-12-23): los relacionados son concursos abiertos del mismo género a los que el visitante se puede presentar.
    Bloque 1 (2026-12-23, v10.61): en fichas cerradas, botón «Avisame de la próxima edición» dentro del recuadro #fc-siguen.
    Bloque 2 (2026-12-23): sin popup de convocatoria cerrada; la etiqueta "Cerrado" baja al recuadro de concursos abiertos.
@@ -210,7 +210,7 @@ try {
       : '<h4>Este concurso ya cerró. Estos siguen abiertos</h4>';
     ref.parentNode.insertBefore(caja, ref.nextSibling);
     if (conAviso) avisoEdicion(caja.querySelector('#fc-edicion-cta'));
-    caja.style.minHeight = (conAviso ? 335 : 240) + 'px';   // lugar reservado hasta que llegue la lista
+    caja.style.minHeight = (conAviso ? 430 : 320) + 'px';   // lugar reservado hasta que llegue la lista
     return caja;
   }
 

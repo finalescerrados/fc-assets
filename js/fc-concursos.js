@@ -1,4 +1,4 @@
-/*! finalescerrados.com · fc-concursos.js · fc-assets v10.61 · sincronización de favoritos (Firebase) y relacionados de los listados.
+/*! finalescerrados.com · fc-concursos.js · fc-assets v10.62 · sincronización de favoritos (Firebase) y relacionados de los listados.
    Cada sentencia ejecutable va en su propio try/catch: si un bloque falla, los demás siguen corriendo. */
 
 /* ── bloque 1/2 · sincronización de favoritos con Firebase (fcSync) ── */
@@ -802,7 +802,7 @@ try {
     c.innerHTML = html;
     requestAnimationFrame(function () {
       c.classList.add('fc-inv-ver');
-      var t = document.getElementById('toast-container'); if (t) t.style.bottom = (c.offsetHeight + 28) + 'px';
+      var t = document.getElementById('toast-container'); if (t) t.style.setProperty('bottom', (c.offsetHeight + 28) + 'px', 'important');   // el tema lo fija con !important
     });
     return c;
   }
