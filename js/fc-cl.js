@@ -1,6 +1,7 @@
-/*! finalescerrados.com · fc-cl.js · fc-assets v10.65 · bloques propios de las fichas /p/cl-.
+/*! finalescerrados.com · fc-cl.js · fc-assets v10.66 · bloques propios de las fichas /p/cl-.
    Bloque 1 (2026-12-23): los relacionados son concursos abiertos del mismo género a los que el visitante se puede presentar.
    Bloque 1 (2026-12-23, v10.61): en fichas cerradas, botón «Avisame si vuelve a abrir» dentro del recuadro #fc-siguen.
+   Bloque 0 (2026-12-23, v10.66): las fichas viejas (2021 a principios de 2026) quedan con los mismos datos que las nuevas.
    Bloque 2 (2026-12-23): sin popup de convocatoria cerrada; la etiqueta "Cerrado" baja al recuadro de concursos abiertos.
    Bloque 4 (2026-11-30): botón "Preparar mi envío". Cada sentencia ejecutable va en su propio try/catch: si un bloque falla, los demás siguen corriendo. */
 
@@ -23,6 +24,20 @@ function fcClCssBoton() {
   document.head.appendChild(st);
 }
 
+/* ── bloque 0 · FICHAS VIEJAS ──
+   Antes el botón «Agendar» era un enlace a Google Calendar con el cierre en la dirección (dates=AAAAMMDD). Se le ponen la clase y
+   el data-fecha del botón actual: de ahí leen el cierre los bloques de abajo y los favoritos (fc-core.js, extraerFechaDeHTML). */
+try {
+(function () {
+  if (location.pathname.indexOf('/p/cl-') === -1 || document.querySelector('.link-agendar')) return;
+  var a = document.querySelector('.entry-content a[href*="calendar/render"][href*="dates="]');
+  var m = a && /[?&]dates=(\d{4})(\d{2})(\d{2})/.exec(a.getAttribute('href'));
+  if (!m) return;
+  a.classList.add('link-agendar');
+  a.setAttribute('data-fecha', m[3] + '/' + m[2] + '/' + m[1]);
+})();
+} catch (e) { console.error('[fc-cl.js bloque 0]', e); }
+
 /* ── bloque 1/3 · PÁGINAS RELACIONADAS (p/cl-) ── */
 //
 // ====== PÁGINAS RELACIONADAS (p/cl-) ======
@@ -36,7 +51,8 @@ try {
   var genero = '';
   var generoCompleto = '';
 
-  var rows = document.querySelectorAll('.recuadro-concurso table tr');
+  // Tabla de datos: .recuadro-concurso; en las fichas de 2021 y parte de 2022, .recuadro
+  var rows = document.querySelectorAll('.recuadro-concurso table tr, .entry-content .recuadro table tr');
   rows.forEach(function(tr) {
     var tds = tr.querySelectorAll('td');
     if (tds.length < 2) return;
@@ -47,6 +63,18 @@ try {
     if (cls.indexOf('fa-map-marker') !== -1) pais = val.split(/[,(]/)[0].trim();
     if (cls.indexOf('fa-tags') !== -1) { generoCompleto = val; genero = val.split(/[,(]/)[0].trim(); }
   });
+
+  // Algunas de 2022 no tienen tabla: ícono, dato y salto de línea
+  function datoSuelto(clase) {
+    var n = document.querySelector('.entry-content i.' + clase), t = '';
+    while (n && (n = n.nextSibling) && n.nodeName !== 'BR') t += n.textContent;
+    return t.trim().toLowerCase();
+  }
+  if (!pais && !genero) {
+    pais = datoSuelto('fa-map-marker-alt').split(/[,(]/)[0].trim();
+    generoCompleto = datoSuelto('fa-tags');
+    genero = generoCompleto.split(/[,(]/)[0].trim();
+  }
 
   if (!pais && !genero) return;
 
@@ -196,20 +224,23 @@ try {
   function reservar() {
     var ag = document.querySelector('.link-agendar[data-fecha]');
     var m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(ag ? ag.getAttribute('data-fecha') : '');
-    var ref = document.querySelector('.entry-content .resultado-concurso') || document.querySelector('.entry-content .recuadro-concurso');
-    if (!m || !ref || new Date(+m[3], +m[2] - 1, +m[1], 23, 59) >= new Date()) return null;
+    var ref = document.querySelector('.entry-content .resultado-concurso') || document.querySelector('.entry-content .recuadro-concurso')
+      || (ag && ag.closest('.recuadro')), reglas = ref ? null : document.querySelector('.entry-content #reglas');   // sin tabla: antes de las bases
+    var cierre = m && new Date(+m[3], +m[2] - 1, +m[1], 23, 59);
+    if (!m || !(ref || reglas) || cierre >= new Date()) return null;
     // Misma familia que «Edición más reciente» y «Ediciones anteriores» (.alert-neutro): márgenes en noncritical.css
     var caja = document.createElement('div');
     caja.id = 'fc-siguen';
     caja.className = 'alert alert-neutro fc-siguen';
     window.FC = window.FC || {};
     window.FC.fichaCerrada = true;   // fc-concursos.js: textos de los avisos
-    // Con «Edición más reciente» o «Plazo extendido» arriba ya hay adónde ir: no se ofrece el aviso
-    var conAviso = !document.querySelector('.fc-edicion-vigente');
+    // Con «Edición más reciente» o «Plazo extendido» arriba ya hay adónde ir: no se ofrece el aviso. Tampoco si cerró hace más de tres
+    // años y medio: en la base, el 98 % de los concursos que volvieron lo hicieron antes (entran los bienales y los trienales).
+    var conAviso = !document.querySelector('.fc-edicion-vigente') && Date.now() - cierre < 1278 * 86400000;
     caja.innerHTML = conAviso
       ? '<h4>Este concurso ya cerró</h4><div id="fc-edicion-cta"></div><h4>Estos siguen abiertos</h4>'
       : '<h4>Este concurso ya cerró. Estos siguen abiertos</h4>';
-    ref.parentNode.insertBefore(caja, ref.nextSibling);
+    if (ref) ref.parentNode.insertBefore(caja, ref.nextSibling); else reglas.parentNode.insertBefore(caja, reglas);
     var conFecha = conAviso && !!document.querySelector('.fc-ediciones-anteriores .fc-cuando');
     if (conAviso) avisoEdicion(caja.querySelector('#fc-edicion-cta'));
     caja.style.minHeight = (conFecha ? 490 : conAviso ? 430 : 320) + 'px';   // lugar reservado hasta que llegue la lista
@@ -369,7 +400,7 @@ try {
     var fechaCierre = new Date(anio, mes, dia, 23, 59, 59);
     var hoy = new Date();
 
-    var td = link.parentNode.nextElementSibling;
+    var td = link.closest('td') ? link.parentNode.nextElementSibling : link.parentNode;
     if (!td) return;
 
     var badge = document.createElement(hoy > fechaCierre ? 'a' : 'span');
@@ -387,14 +418,14 @@ try {
       badge.setAttribute('aria-label', 'Convocatoria cerrada, ver concursos abiertos');
       badge.addEventListener('click', irAAbiertos);
 
-      td.appendChild(badge);
+      td.insertBefore(badge, td.contains(link) ? link.nextSibling : null);   // sin tabla, al lado de la fecha
       link.setAttribute('data-badge', 'ok');
 
     } else {
       badge.className += ' fav-badge--ok';
       badge.style.cssText = 'display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:99px;margin-left:10px;vertical-align:middle;background:#e6f4ea;color:#1e7e34;';
       badge.innerHTML = "<span style='" + dotBase + "background:#1e7e34;'></span>Activo";
-      td.appendChild(badge);
+      td.insertBefore(badge, td.contains(link) ? link.nextSibling : null);   // sin tabla, al lado de la fecha
       link.setAttribute('data-badge', 'ok');
     }
   }
