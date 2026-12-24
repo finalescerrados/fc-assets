@@ -1,4 +1,4 @@
-/*! finalescerrados.com · fc-cl.js · fc-assets v10.63 · bloques propios de las fichas /p/cl-.
+/*! finalescerrados.com · fc-cl.js · fc-assets v10.65 · bloques propios de las fichas /p/cl-.
    Bloque 1 (2026-12-23): los relacionados son concursos abiertos del mismo género a los que el visitante se puede presentar.
    Bloque 1 (2026-12-23, v10.61): en fichas cerradas, botón «Avisame si vuelve a abrir» dentro del recuadro #fc-siguen.
    Bloque 2 (2026-12-23): sin popup de convocatoria cerrada; la etiqueta "Cerrado" baja al recuadro de concursos abiertos.
@@ -16,8 +16,9 @@ function fcClCssBoton() {
     'border:1px solid #a80000;border-radius:6px;padding:9px 12px;font:700 11px/1.2 "Open Sans",sans-serif;text-transform:uppercase;' +
     'letter-spacing:.4px;cursor:pointer;-webkit-appearance:none;appearance:none;box-shadow:0 2px 8px rgba(0,0,0,.03);transition:background .15s,color .15s}' +
     b + ' i{font-size:14px;color:inherit}' +
+    '#fc-edicion-cta button{background:transparent;box-shadow:none}' +   // va dentro del recuadro gris: deja ver su fondo
     b + ':hover,#fc-envio-cta button[aria-expanded="true"]{background:#a80000;color:#fff}' +
-    'body.dark-mode ' + b + '{background:#262626;color:#ff4d4d;border-color:#ff4d4d55}' +
+    'body.dark-mode ' + b + '{background:#262626;color:#ff4d4d;border-color:#ff4d4d55}body.dark-mode #fc-edicion-cta button{background:transparent}' +
     'body.dark-mode ' + b + ':hover,body.dark-mode #fc-envio-cta button[aria-expanded="true"]{background:#2f2f2f;color:#ff6666}';
   document.head.appendChild(st);
 }
