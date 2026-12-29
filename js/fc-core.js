@@ -2806,7 +2806,7 @@ try {
 })();
 } catch (e) { console.error('[fc-core.js bloque 25]', e); }
 
-/* ── bloque 26 · contadores de uso para el resumen anual «Tu año a sobre abierto» (v10.67) ──
+/* ── bloque 26 · contadores de uso para el resumen anual «Tu año a sobre cerrado» (v10.67) ──
    Solo cantidades por año, nunca qué páginas se leyeron. Quedan en este navegador (localStorage fc_uso):
      {"2027": {"l": lecturas del blog, "b": bases vistas (/p/cl-), "a": usos de las apps, "f": cartas de Flechazo,
                "m01".."m12": actividad (l + b + a) de cada mes}}
