@@ -1,4 +1,4 @@
-/*! finalescerrados.com · fc-concursos.js · fc-assets v10.64 · sincronización de favoritos (Firebase) y relacionados de los listados.
+/*! finalescerrados.com · fc-concursos.js · fc-assets v10.67 · sincronización de favoritos (Firebase) y relacionados de los listados.
    Cada sentencia ejecutable va en su propio try/catch: si un bloque falla, los demás siguen corriendo. */
 
 /* ── bloque 1/2 · sincronización de favoritos con Firebase (fcSync) ── */
@@ -602,6 +602,42 @@ try {
     }
   }
 
+  // ---------- Resumen de uso del año (v10.67) ----------
+  // Los contadores de fc-core.js (fc_uso) se suman en usog/<uid>/<año> o usok/<código>/<año>. Se manda la diferencia con
+  // lo ya enviado, como incremento del servidor: así dos dispositivos se suman en lugar de pisarse, y no hay que leer nada.
+  // Como mucho un envío por día y por navegador. fc_uso_env = {h: huella de la identidad, d: día del envío, v: lo enviado}.
+  var K_USO = 'fc_uso', K_USO_ENV = 'fc_uso_env', USO_OK = /^([lbaf]|m(0[1-9]|1[0-2]))$/;
+  function huella(t) { var h = 2166136261; for (var i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return (h >>> 0).toString(36); }
+  async function urlUso() {
+    var a = auth();
+    if (a) { var tk = await token(); return tk ? DB + '/usog/' + a.uid + '.json?auth=' + encodeURIComponent(tk) : null; }
+    var c = codigo();
+    return c ? DB + '/usok/' + c + '.json' : null;
+  }
+  async function subirUso() {
+    try {
+      var id0 = identidad(), uso = jget(K_USO); if (!id0 || !uso) return;
+      var hoy = new Date().toISOString().slice(0, 10), h = huella(id0), env = jget(K_USO_ENV) || {};
+      if (env.h !== h) env = { h: h, v: {} };   // otra cuenta u otro código: allá todavía no hay nada de este navegador
+      if (env.d === hoy) return;
+      var out = {}, v = {}, n = 0;
+      Object.keys(uso).forEach(function (y) {
+        if (!/^20[2-9][0-9]$/.test(y)) return;
+        var ya = (env.v || {})[y] || {}; v[y] = {};
+        Object.keys(uso[y]).forEach(function (k) {
+          var x = uso[y][k]; if (!USO_OK.test(k) || typeof x !== 'number') return;
+          v[y][k] = x;
+          if (x !== (ya[k] || 0)) { out[y + '/' + k] = { '.sv': { increment: x - (ya[k] || 0) } }; n++; }
+        });
+      });
+      if (!n) return;
+      var url = await urlUso(); if (!url || !sigueIgual(id0)) return;
+      lsSet(K_USO_ENV, JSON.stringify({ h: h, d: hoy, v: env.v || {} }));   // otra pestaña abierta ya no lo manda
+      var r = await fetch(url, { method: 'PATCH', body: JSON.stringify(out), priority: 'low' });
+      if (r.ok && sigueIgual(id0)) lsSet(K_USO_ENV, JSON.stringify({ h: h, d: hoy, v: v }));   // si falló, va mañana con lo de mañana
+    } catch (e) {}
+  }
+
   // Al salir de la página: sube lo pendiente sin esperar respuesta y guarda la hora real del cambio
   function empujarAlSalir() {
     if (!vinculado()) return;
@@ -632,6 +668,9 @@ try {
       if (!url) throw new Error('sin destino');
       var r = await fetch(url, { method: 'DELETE' });
       if (!r.ok) throw new Error('borrado');
+      var uu = await urlUso(), ru = uu ? await fetch(uu, { method: 'DELETE' }) : null;   // y el resumen de uso del año
+      if (!ru || !ru.ok) { toast('Borramos tu lista, pero no tu resumen de uso. Probá de nuevo.', 'warning'); return; }
+      lsDel(K_USO_ENV);
       try { var um = await urlMail(); if (um) await fetch(um, { method: 'DELETE' }); } catch (e) {}   // y el pedido de avisos por mail
       desvincular(true);
       toast('Listo: borramos tu lista de la nube. Tus concursos siguen en este dispositivo.');
@@ -1196,7 +1235,7 @@ try {
     if (vinculado()) {
       osVincular();
       // con la lista y el estado del mail al día (otro dispositivo pudo cambiarlos), se ve si no tiene ningún aviso
-      Promise.all([sincronizar(), refrescarMail()]).then(function () { setTimeout(reofrecerAvisos, 1200); });
+      Promise.all([sincronizar(), refrescarMail()]).then(function () { setTimeout(reofrecerAvisos, 1200); return subirUso(); });
     }
     else oneTap();
     medirEstado();

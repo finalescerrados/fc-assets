@@ -1,4 +1,4 @@
-/*! finalescerrados.com · fc-core.js · fc-assets v10.64 · JS común a todas las páginas (antes inline en el tema).
+/*! finalescerrados.com · fc-core.js · fc-assets v10.67 · JS común a todas las páginas (antes inline en el tema).
    Cada sentencia ejecutable va en su propio try/catch: si un bloque falla, los demás siguen corriendo. */
 
 /* ── bloque 1/25 · antes en el tema: La posición del toast-container es fija por CSS (según altura de la ba ── */
@@ -478,6 +478,7 @@ try {
     return tp === 'cl' || tp === 'concursos' || tp === 'organizador' || p.indexOf('/p/mis-concursos') === 0 || p.indexOf('/p/publicar-un-conc') === 0;
   }
   function esPaginaApp() { return APPS_ESCRITORES.indexOf(location.pathname) !== -1; }
+  window.fcEsPaginaApp = esPaginaApp;   // lo usa el bloque 26 (contadores de uso)
   var ctxCache = null;
   function contextoPopup() {
     if (ctxCache) return ctxCache;
@@ -2804,6 +2805,45 @@ try {
   document.querySelectorAll('.ad-reservado ins.adsbygoogle[data-ad-status]').forEach(revisar);
 })();
 } catch (e) { console.error('[fc-core.js bloque 25]', e); }
+
+/* ── bloque 26 · contadores de uso para el resumen anual «Tu año a sobre abierto» (v10.67) ──
+   Solo cantidades por año, nunca qué páginas se leyeron. Quedan en este navegador (localStorage fc_uso):
+     {"2027": {"l": lecturas del blog, "b": bases vistas (/p/cl-), "a": usos de las apps, "f": cartas de Flechazo,
+               "m01".."m12": actividad (l + b + a) de cada mes}}
+   fc-concursos.js suma lo nuevo en Firebase una vez por día, solo si el usuario sincroniza su lista.
+   Una página cuenta después de 10 s a la vista, y una sola vez por sesión. */
+try {
+(function () {
+  var K = 'fc_uso', SEG = 10;
+  function dos(n) { return (n < 10 ? '0' : '') + n; }
+  window.fcContar = function (campo, n) {
+    try {
+      var h = new Date(), y = String(h.getFullYear()), mes = 'm' + dos(h.getMonth() + 1);
+      var t = JSON.parse(localStorage.getItem(K) || '{}') || {}, o = t[y] || (t[y] = {});
+      o[campo] = Math.max(0, (o[campo] || 0) + n);
+      if (campo !== 'f') o[mes] = (o[mes] || 0) + n;
+      Object.keys(t).forEach(function (a) { if (+a < +y - 1) delete t[a]; });   // quedan este año y el anterior
+      localStorage.setItem(K, JSON.stringify(t));
+    } catch (e) {}
+  };
+  var p = location.pathname;
+  var campo = /^\/\d{4}\/\d{2}\/.+\.html$/.test(p) ? 'l' : /^\/p\/cl-/.test(p) ? 'b' : (window.fcEsPaginaApp && window.fcEsPaginaApp()) ? 'a' : '';
+  if (!campo) return;
+  var visto = 'fc_uso:' + p, resto = SEG * 1000, desde = 0, reloj = 0;
+  try { if (sessionStorage.getItem(visto)) return; } catch (e) { return; }
+  function listo() {
+    reloj = 0; resto = 0;
+    document.removeEventListener('visibilitychange', mirar);
+    try { sessionStorage.setItem(visto, '1'); } catch (e) {}
+    window.fcContar(campo, 1);
+  }
+  function mirar() {   // el tiempo corre solo con la pestaña a la vista
+    if (document.visibilityState === 'visible') { if (!reloj) { desde = Date.now(); reloj = setTimeout(listo, resto); } }
+    else if (reloj) { clearTimeout(reloj); reloj = 0; resto = Math.max(0, resto - (Date.now() - desde)); }
+  }
+  window.fcAlActivar(function () { document.addEventListener('visibilitychange', mirar); mirar(); });
+})();
+} catch (e) { console.error('[fc-core.js bloque 26]', e); }
 
 /* ── clics que llegaron antes de que cargara este archivo (los guarda el stub inline del tema) ── */
 if (window.fcFlushQ) { try { window.fcFlushQ(); } catch (e) { console.error(e); } }
