@@ -1,4 +1,4 @@
-/*! finalescerrados.com · fc-favoritos.js · fc-assets v10.61 · JS de la página Mis concursos favoritos (antes inline en el contenido de la página).
+/*! finalescerrados.com · fc-favoritos.js · fc-assets v10.68 · JS de la página Mis concursos favoritos (antes inline en el contenido de la página).
    Cada sentencia ejecutable va en su propio try/catch: si un bloque falla, los demás siguen corriendo. */
 
 /* Se saltea si la página todavía trae este JS inline (versión anterior del contenido de la página). */
@@ -538,6 +538,32 @@ function fcPedirAvisosRes(ev) {
   }
   return false;
 }
+// "\u00bfLlegaste a enviarlo?" (v10.68): en los favoritos que cerraron hace FC_ENVIO_DIAS o menos. "S\u00ed" lo pasa a "ya particip\u00e9", como el bot\u00f3n
+// de siempre; "No" lo deja en la lista (sirve para avisarle si abre otra edici\u00f3n) y no se vuelve a preguntar en este navegador.
+// La clave fc_no_envie = {id: fecha de cierre} no empieza con "fav_": la sincronizaci\u00f3n no la lee. Si cambia la fecha, se pregunta de nuevo.
+var FC_ENVIO_DIAS = 90;
+function fcNoEnvie() {
+  try { var o = JSON.parse(localStorage.getItem('fc_no_envie') || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; }
+  catch (e) { return {}; }
+}
+function fcPreguntaEnvio(id, fechaISO, dias, noEnvie) {
+  if (!(dias < 0 && dias >= -FC_ENVIO_DIAS) || noEnvie[id] === fechaISO) return '';
+  return '<div class="fav-res"><div class="fav-res-ops" role="group" aria-label="\u00bfLlegaste a enviarlo?"><span class="fav-res-info" style="margin:0;align-items:center">\u00bfLlegaste a enviarlo?</span>'
+    + '<button type="button" class="fav-res-op" data-id="' + id + '" onclick="fcMedir(\'fav_envio\', {resp: \'si\'}); togglePart(this)">S\u00ed</button>'
+    + '<button type="button" class="fav-res-op" data-id="' + id + '" onclick="fcNoLoEnvie(this)">No</button></div></div>';
+}
+function fcNoLoEnvie(el) {
+  var id = el.dataset.id, o = fcNoEnvie();
+  Object.keys(o).forEach(function (k) { if (getEstado(k) !== 1) delete o[k]; });   // los que ya no est\u00e1n en favoritos
+  o[id] = localStorage.getItem('fav_fecha_' + id) || '';
+  try { localStorage.setItem('fc_no_envie', JSON.stringify(o)); } catch (e) {}
+  fcMedir('fav_envio', { resp: 'no' });
+  if (typeof mostrarToast === 'function') mostrarToast('Queda en tu lista, por si abre una nueva edici\u00f3n', 'success');
+  var teclado = esTeclado(el);
+  renderLists();
+  if (teclado) reenfocar('.icon-fav', id);
+}
+
 // HTML del bloque de resultado de un concurso en "ya particip\u00e9"
 function fcResHTML(id, res, otrosConMismoTexto) {
   var ops = [['', 'Esperando']].concat(Object.keys(FC_RES).map(function (k) { return [k, FC_RES[k]]; }));
@@ -816,6 +842,7 @@ function renderLists() {
       (fcPorTexto[n] = fcPorTexto[n] || []).push({ id: i, nombre: fcNombreCorto(en.title.$t) });
   });
 
+  var noEnvie = fcNoEnvie();
   allEntries.forEach(entry => {
       var id = entry.id.$t.split('.page-')[1] || entry.id.$t.split('.post-')[1];
       var estado = getEstado(id);
@@ -823,7 +850,7 @@ function renderLists() {
       if (!fcVerOcultos && fcOculto(id, estado, ocultos)) return;
 
       var fechaISO = localStorage.getItem('fav_fecha_' + id) || "";
-      var d='--', m='--', y='----', claseV = '';
+      var d='--', m='--', y='----', claseV = '', pregunta = '';
       
       if(fechaISO) {
           var partes = fechaISO.split('-');
@@ -834,7 +861,10 @@ function renderLists() {
           var diff = Math.floor((fObj - hoy)/86400000);
           
           if(fObj < hoy) {
-              if (estado === 1) claseV = 'fc-vencido';   // en "ya particip\u00e9" lo vencido es lo normal
+              if (estado === 1) {   // en "ya particip\u00e9" lo vencido es lo normal
+                  pregunta = fcPreguntaEnvio(id, fechaISO, diff, noEnvie);
+                  if (!pregunta) claseV = 'fc-vencido';   // con la pregunta no se aten\u00faa: tiene botones
+              }
           } else if(estado === 1) { 
               if(diff === 0) { claseV = 'fc-hoy'; totalHoy++; }
               else if(diff > 0 && diff <= 7) { claseV = 'fc-semana'; totalSemana++; }
@@ -853,7 +883,7 @@ function renderLists() {
           if (!res.r) totalEsp++; else if (res.r === 'g') totalG++; else if (res.r === 'f') totalF++; else if (res.r === 'm') totalM++;
       }
       var itemHTML = `
-      <div class="fav-linea ${claseV}${estado === 2 ? ' fav-part' : ''}">
+      <div class="fav-linea ${claseV}${estado === 2 || pregunta ? ' fav-part' : ''}">
         <div class="dayStyle">${d}/${m}<br><small>${y}</small></div>
         <div class="titulo-concurso">
           <a href="${fcEsc(link)}" class="link-nombre">${fcEsc(fcNombreCorto(entry.title.$t))}</a>
@@ -861,7 +891,7 @@ function renderLists() {
           <a href="${fcEsc(link)}" target="_blank" class="external-link" aria-label="Abrir en otra pesta\u00f1a" title="Abrir en otra pesta\u00f1a"><i class="fa-solid fa-up-right-from-square" aria-hidden="true"></i></a>
         </div>
         <div class="acciones-linea">${favI}${partI}</div>
-        ${resHTML}
+        ${resHTML || pregunta}
       </div>`;
 
       if(estado === 1) { favHTML += itemHTML; totalFav++; }
