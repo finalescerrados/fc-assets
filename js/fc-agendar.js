@@ -1,4 +1,4 @@
-/*! finalescerrados.com · fc-agendar.js · fc-assets v10.18 · botón Agendar (Google, Outlook, .ics) de fichas y listados. Antes inline en ConcursosPost.py y fx.py.
+/*! finalescerrados.com · fc-agendar.js · fc-assets v10.69 · botón Agendar (Google, Outlook, .ics) de fichas y listados. Antes inline en ConcursosPost.py y fx.py.
    Cada sentencia ejecutable va en su propio try/catch: si un bloque falla, los demás siguen corriendo. */
 
 /* ── bloque 1/1 · addToCalendarUniversal y menú ── */
@@ -46,6 +46,7 @@ function fcAgDatos(link) {
 
 function fcAgEjecutar(app, link) {
     var x = fcAgDatos(link);
+    if (typeof window.fcAccion === 'function') window.fcAccion('agenda');   // popup al terminar (fc-core.js)
     if (app === 'google') {
         window.open('https://calendar.google.com/calendar/render?action=TEMPLATE'
             + '&text=' + encodeURIComponent(x.nombre)

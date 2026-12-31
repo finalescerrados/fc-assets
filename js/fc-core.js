@@ -1,4 +1,4 @@
-/*! finalescerrados.com · fc-core.js · fc-assets v10.67 · JS común a todas las páginas (antes inline en el tema).
+/*! finalescerrados.com · fc-core.js · fc-assets v10.69 · JS común a todas las páginas (antes inline en el tema).
    Cada sentencia ejecutable va en su propio try/catch: si un bloque falla, los demás siguen corriendo. */
 
 /* ── bloque 1/25 · antes en el tema: La posición del toast-container es fija por CSS (según altura de la ba ── */
@@ -237,6 +237,14 @@ try {
   // v10.55: textos de venta (popups, recuadro del libro del lateral y recuadro de cafe al pie). Rotan al azar y se cuentan en Firebase:
   //   textos/<lugar>_<publico>_<nro>/v (sesiones que lo vieron) y /c (sesiones que hicieron clic).
   //   Un texto que cambia lleva un numero nuevo (data-var), para no mezclar sus datos con los del anterior.
+  //
+  // v10.69: los popups salen tambien al terminar una accion (window.fcAccion, abajo), ademas del reloj y la salida del cursor.
+  //   Todo se cuenta en el mismo nodo textos/ (v = visto, c = clic, una vez por sesion; las reglas de Firebase no cambian):
+  //     accion_<cafe|libro>_<que lo disparo>_1        popups segun la accion (o reloj, salida)
+  //     grupo_<cafe|libro>_<actual|corto>_1           popups en concursos segun el grupo de la prueba del reloj
+  //     grupo_visita_<grupo>_1 y grupo_tres_<grupo>_1 sesiones del grupo y las que llegaron a tres paginas (solo v)
+  //     clic_<cafe|libro>_<lugar>_1 y pais_<cafe|libro>_<pais>_1   todos los clics, por lugar y por pais (solo c)
+  //     aporte_<cafe|libro>_<lugar>_1, aporte_accion_<accion>_1    llegadas a la pagina de gracias, segun el ultimo clic (solo v)
   // ===========================================================
 
   var DIA = 24 * 60 * 60 * 1000;
@@ -273,6 +281,32 @@ try {
   var DIAS_REINICIO = 60 * DIA;
   var SILENCIO_CAFE_APORTANTE = 120 * DIA; // quien paso por la pagina de gracias no ve el popup de cafe en este lapso
   var GRACIAS_PATH = '/p/gracias-por-tu-aporte.html';
+
+  // ---------- Acciones (v10.69) ----------
+  // Que popup va con cada una y cuantos segundos se espera desde la ultima vez (si se repite, la cuenta vuelve a empezar:
+  // asi no interrumpe a quien guarda varios concursos o copia varias cosas seguidas). null = el que toque por turno.
+  // Si el elegido esta en pausa, sale el otro. Un popup por sesion, como siempre.
+  var ACCIONES = {
+    participe: { tipo: 'cafe', espera: 4 },            // "ya participe" o "Ya lo envie"
+    favorito:  { tipo: 'cafe', espera: 6 },
+    documento: { tipo: 'cafe', espera: 30 },           // Preparar mi envio: copiar, descargar, imprimir
+    agenda:    { tipo: 'cafe', espera: 6 },
+    app:       { tipo: 'cafe', espera: 4 },            // descarga o guardado en una app para escritores
+    flechazo:  { tipo: 'cafe', espera: 3 },            // se termino el mazo
+    recorrido: { tipo: 'cafe', espera: 5 },            // pasa a otra pagina despues de ver cuatro fichas
+    articulo:  { tipo: 'cafe', espera: 1 },
+    relato:    { tipo: 'antemeridiano', espera: 1 },
+    corazon:   { tipo: 'antemeridiano', espera: 2 },
+    texto:     { tipo: null, espera: 1 },              // entrada que no es ni relato ni articulo
+    resultado: { tipo: 'antemeridiano', espera: 1 }
+  };
+  var ACCION_VENCE_MS = 5 * 60000;   // si en 5 minutos no se pudo mostrar, se olvida (sigue corriendo el reloj)
+  var FICHAS_RECORRIDO = 4;
+
+  // Prueba del reloj en concursos: la mitad de los visitantes con los tiempos de siempre ("actual") y la mitad con 90 s
+  // para los dos popups ("corto"). El grupo queda en el navegador. Para terminarla: dejar un solo valor en GRUPOS.
+  var GRUPOS = ['actual', 'corto'];
+  var UMBRAL_CORTO = 90;
 
   var MIN_EN_PAGINA_MS = 5000;     // nunca antes de 5 s de haber cargado la pagina
   var TRAS_CAPA_MS = 15000;        // espera tras ver desaparecer una capa ajena (viñeta, Offerwall, menu, etc.)
@@ -382,6 +416,7 @@ try {
   }
   function fcTrack(nombre, props) {
     props = props || {};
+    if (nombre === 'fav_aviso_visto' && document.querySelector('.fav-aviso-part a.cafe')) contarTexto('aviso_cafe_participe_1', 'v');
     if (!props.pagina_tipo) props.pagina_tipo = tipoPagina();
     props.perfil = nombrePerfil();
     props.bloqueador = etiquetaBloq();
@@ -390,26 +425,40 @@ try {
   }
   window.fcTrack = fcTrack;
 
+  // Lugar del enlace, en una sola palabra (va en las claves de Firebase)
   function ubicacionDe(a) {
     if (a.closest('.fc-popup-overlay')) return 'popup';
     if (a.closest('.recuadrocafe')) return 'recuadro';
-    if (a.closest('.fav-aviso')) return 'favoritos_participe';
-    if (a.closest('.ab3')) return 'widget_libro';
-    if (a.closest('.libros-lista')) return 'lista_libros';
-    if (a.closest('header, nav, #menu-primary')) return 'menu';
+    if (a.closest('.fav-aviso')) return 'participe';
+    if (a.closest('.ab3')) return 'lateral';
+    if (a.closest('.libros-lista')) return 'lista';
+    if (a.closest('header, nav, #menu-primary, #masthead')) return 'menu';
+    if (location.pathname === '/p/libros.html') return 'libreria';
+    if (a.closest('.entry-content')) return tipoPagina() === 'post' ? 'entrada' : 'pagina';
     return 'otro';
   }
-  document.addEventListener('click', function (e) {
+  function alTocarVenta(e) {
+    if (e.type === 'auxclick' && e.button !== 1) return;   // del resto de los botones, solo el del medio (abre en otra pestana)
     var t = e.target;
     var a = (t && t.closest) ? t.closest('a.cafe, a.antemeridiano_venta') : null;
     if (!a) return;
     var cta = a.classList.contains('cafe') ? 'cafe' : 'libro';
     var ubic = ubicacionDe(a);
-    lsSet('fc_last_cta', JSON.stringify({ cta: cta, ubicacion: ubic, pagina_tipo: tipoPagina(), ts: Date.now() }));
+    var ov = ubic === 'popup' ? a.closest('.fc-popup-overlay') : null;
+    var acc = (ov && ov.getAttribute('data-accion')) || '';
+    var pais = String((window.FC && window.FC.pais) || '').toLowerCase();
+    lsSet('fc_last_cta', JSON.stringify({ cta: cta, ubicacion: ubic, pagina_tipo: tipoPagina(), accion: acc, ts: Date.now() }));
     fcTrack('cta_clic', { cta: cta, ubicacion: ubic });
     var cont = a.closest('[data-txt]');
     if (cont) contarTexto(cont.getAttribute('data-txt'), 'c');
-  }, true);
+    contarTexto('clic_' + cta + '_' + ubic + '_1', 'c');
+    contarTexto('pais_' + cta + '_' + (/^[a-z]{2}$/.test(pais) ? pais : 'xx') + '_1', 'c');
+    if (ubic === 'participe') contarTexto('aviso_cafe_participe_1', 'c');
+    if (acc) contarTexto('accion_' + cta + '_' + acc + '_1', 'c');
+    if (ov && esPaginaConcursos()) contarTexto('grupo_' + cta + '_' + grupoReloj() + '_1', 'c');
+  }
+  document.addEventListener('click', alTocarVenta, true);
+  document.addEventListener('auxclick', alTocarVenta, true);
 
   // ---------- Textos de venta: conteo ----------
   // Una vez por sesion y por texto. REST sin conexion abierta; si falla, no pasa nada.
@@ -486,6 +535,13 @@ try {
     else if (esPaginaApp()) ctxCache = 'escritores';
     else ctxCache = tipoPagina() === 'post' ? 'lectura' : 'general';
     return ctxCache;
+  }
+
+  // ---------- Prueba del reloj ----------
+  function grupoReloj() {
+    var g = lsGet('fc_reloj_grupo');
+    if (GRUPOS.indexOf(g) === -1) { g = GRUPOS[Math.floor(Math.random() * GRUPOS.length)]; lsSet('fc_reloj_grupo', g); }
+    return g;
   }
 
   // ---------- Movil: deslizar la hoja hacia abajo para cerrar ----------
@@ -633,6 +689,10 @@ try {
         origen_pagina_tipo: origen.pagina_tipo || 'desconocido',
         horas_desde_clic: origen.ts ? Math.round((ahoraG - origen.ts) / 36e5) : -1
       });
+      // De que boton vino, si el ultimo clic fue hace menos de 7 dias
+      var valeOrigen = origen.ts && ahoraG - origen.ts < 7 * DIA && /^(cafe|libro)$/.test(origen.cta) && /^[a-z]+$/.test(origen.ubicacion);
+      contarTexto(valeOrigen ? 'aporte_' + origen.cta + '_' + origen.ubicacion + '_1' : 'aporte_sin_origen_1', 'v');
+      if (valeOrigen && /^[a-z]+$/.test(origen.accion || '')) contarTexto('aporte_accion_' + origen.accion + '_1', 'v');
     }
     return; // ni popups ni timers en la pagina de gracias
   }
@@ -708,6 +768,7 @@ try {
         for (var n = els[i]; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
           if (n.id === 'anchor-ad-container') break; // barra fija de anuncio (o aviso rojo): no es una capa que tape la lectura
           if (n.classList && n.classList.contains('fc-popup-overlay')) break;
+          if (n.id === 'fc-mazo' && mazoTerminado()) break; // Flechazo ocupa toda la pantalla: con el mazo terminado se puede mostrar
           var cs;
           try { cs = window.getComputedStyle(n); } catch (e) { continue; }
           if (!cs || cs.position !== 'fixed' || cs.display === 'none' || cs.visibility === 'hidden') continue;
@@ -730,6 +791,8 @@ try {
     if (ultimaCapaTs && Date.now() - ultimaCapaTs < TRAS_CAPA_MS) return 'tras_capa';
     return null;
   }
+
+  function mazoTerminado() { var f = document.getElementById('fcm-fin'); return !!f && !f.hidden; }
 
   // ---------- Estado de sesion ----------
   function nSesion() { return parseInt(ssGet('fc_popup_n') || '0', 10); }
@@ -758,6 +821,11 @@ try {
     ssSet('fc_popup_tipo_prev', tipo);
     fcTrack('popup_mostrado', { tipo: tipo, disparo: disparo, aparicion: count + 1, segundos_sesion: tiempo, n_sesion: n, contexto: contextoPopup(), variante: overlay.getAttribute('data-var') || '1' });
     contarTexto(overlay.getAttribute('data-txt'), 'v');
+    var prod = tipo === 'cafe' ? 'cafe' : 'libro';
+    var acc = disparo === 'timer' ? 'reloj' : disparo === 'exit_intent' ? 'salida' : ACCIONES[disparo] ? disparo : '';   // '' = prueba desde la consola
+    overlay.setAttribute('data-accion', acc);
+    if (acc) contarTexto('accion_' + prod + '_' + acc + '_1', 'v');
+    if (acc && esPaginaConcursos()) contarTexto('grupo_' + prod + '_' + grupoReloj() + '_1', 'v');
     var card = overlay.querySelector('.fc-popup-card');
     if (card) { try { card.focus({ preventScroll: true }); } catch (e) {} }
     return true;
@@ -788,6 +856,7 @@ try {
   // Segundos de sesion minimos para mostrar `tipo`. exit=true usa el umbral de salida de cursor del perfil.
   function minimoSegundos(tipo, perfil, exit) {
     var base = (exit && perfil.exitDesde !== null) ? perfil.exitDesde : perfil.umbral[tipo];
+    if (esPaginaConcursos() && grupoReloj() === 'corto') base = Math.min(base, UMBRAL_CORTO);
     var n = nSesion();
     if (n > 0) base = Math.max(base, parseInt(ssGet('fc_popup_t') || '0', 10) + perfil.separacion);
     return base;
@@ -841,6 +910,136 @@ try {
     if (tiempo >= minimoSegundos(tipo, perfil, disparo === 'exit_intent')) intentarMostrar(tipo, disparo);
   }
 
+  // ---------- Popups al terminar una accion ----------
+  // fcAccion('favorito') anota la accion; el tick de cada segundo la muestra cuando paso la espera y no hay nada encima.
+  // Queda en sessionStorage: si la persona cambia de pagina o vuelve de otra pestana, sale ahi. fcAccion(null, ['favorito'])
+  // la cancela (p. ej. si desmarco el concurso).
+  function leerAccion() {
+    var p = null;
+    try { p = JSON.parse(ssGet('fc_pop_acc') || 'null'); } catch (e) {}
+    return p && ACCIONES[p.a] ? p : null;
+  }
+  window.fcAccion = function (nombre, cancelar) {
+    if (!nombre) {
+      var p = leerAccion();
+      if (p && (cancelar || []).indexOf(p.a) !== -1) ssSet('fc_pop_acc', '');
+      return;
+    }
+    if (!ACCIONES[nombre] || nSesion() >= perfilActual().maxPorSesion) return;
+    ssSet('fc_pop_acc', JSON.stringify({ a: nombre, t: Date.now() }));
+  };
+  function invitacionAbierta() { return esVisible(document.getElementById('fc-inv')); }
+  // El que pide la accion o, si esta en pausa, el otro
+  function tipoAccion(a, ahora) {
+    var pref = ACCIONES[a].tipo;
+    if (!pref) return tipoSiguiente(ahora);
+    if (elegible(pref, ahora)) return pref;
+    var otro = pref === 'cafe' ? 'antemeridiano' : 'cafe';
+    return elegible(otro, ahora) ? otro : null;
+  }
+  function evaluarAccion() {
+    var p = leerAccion();
+    if (!p) return;   // si el reloj esta reintentando, gana la accion: el tope por sesion evita que salgan los dos
+    var ahora = Date.now();
+    if (nSesion() >= perfilActual().maxPorSesion || ahora - p.t > ACCION_VENCE_MS) { ssSet('fc_pop_acc', ''); return; }
+    if (ahora - p.t < ACCIONES[p.a].espera * 1000 || ahora - T0 < MIN_EN_PAGINA_MS) return;
+    if (invitacionAbierta()) return;                                   // primero, la invitacion a guardar en la nube
+    if (document.querySelector('.fav-aviso-part a.cafe')) { ssSet('fc_pop_acc', ''); return; }   // Mis favoritos ya le ofrecio el cafe
+    var foco = document.activeElement;
+    if (foco && (foco.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(foco.tagName))) return;   // esta escribiendo
+    if (vioRecuperacion() || motivoBloqueo() !== null) return;         // se reintenta en el proximo tick
+    var tipo = tipoAccion(p.a, ahora);
+    ssSet('fc_pop_acc', '');
+    if (tipo) mostrarPopup(tipo, p.a);
+  }
+
+  // Descarga en una app para escritores (editor, ficha de personaje) o ficha de personaje guardada
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    if (!esPaginaApp() || !t || !t.closest) return;
+    if (t.closest('a[download], [onclick*="fpGuardar"]')) window.fcAccion('app');
+  });
+
+  // Que clase de entrada es, por sus etiquetas: 'relato', 'articulo' o 'texto'. null = de un autor invitado: solo reloj,
+  // porque los popups hablan de "mis cuentos".
+  var ET_ARTICULO = ['articulos', 'sobre escritura', 'concursos literarios', 'recursos editoriales', 'diccionario/etimologia', 'leyendo', 'picadora de palabras', 'rastreando ideas'];
+  var ET_RELATO = ['relatos', 'cuentos', 'breves', 'mensajes de medianoche', 'consejos utiles', 'podcast'];
+  function claseEntrada() {
+    if (tipoPagina() !== 'post' || document.querySelector('.fc-invitado, .fc-autor-invitado')) return null;
+    var es = {};
+    [].forEach.call(document.querySelectorAll('.meta1 a[rel="tag"]'), function (a) {
+      es[a.textContent.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')] = 1;
+    });
+    if (es.colaboradores) return null;
+    function alguna(l) { return l.some(function (x) { return es[x]; }); }
+    return alguna(ET_ARTICULO) ? 'articulo' : alguna(ET_RELATO) ? 'relato' : 'texto';
+  }
+
+  // Termino de leer la entrada: llego al final del texto y paso un tiempo de lectura razonable (40 % del estimado, entre
+  // 20 y 120 s a la vista). Quien baja rapido no lo dispara.
+  var clase = claseEntrada(), finVisto = false, segPagina = 0, segMinimo = 0;
+  if (clase && 'IntersectionObserver' in window) {
+    var cuerpo = [].filter.call(document.querySelectorAll('.entry-content > div[id]'), function (d) { return /^\d{10,}$/.test(d.id); })[0];
+    if (cuerpo) {
+      segMinimo = Math.min(120, Math.max(20, Math.round(cuerpo.textContent.split(/\s+/).length / 230 * 60 * 0.4)));
+      var marca = document.createElement('div');
+      marca.setAttribute('aria-hidden', 'true');
+      marca.style.cssText = 'clear:both;height:1px;margin-top:-1px';
+      cuerpo.appendChild(marca);
+      new IntersectionObserver(function (es, io) {
+        if (!es[es.length - 1].isIntersecting) return;
+        io.disconnect(); finVisto = true;
+      }, { rootMargin: '100000px 0px 0px 0px' }).observe(marca);   // tambien si salto mas abajo del final sin pasar por la marca
+    }
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target && e.target.closest ? e.target.closest('.fc-tg-btn') : null;
+    if (b && clase && b.getAttribute('aria-pressed') !== 'true') window.fcAccion(clase === 'articulo' ? 'articulo' : 'corazon');
+  }, true);   // en captura: todavia no cambio el estado del boton
+
+  // Leyo el resultado de un concurso: estuvo 10 s a la vista y siguio de largo
+  var segResultado = 0, resultadoALaVista = false, resultadoListo = false;
+  var cajaResultado = tipoPagina() === 'cl' ? document.querySelector('.entry-content .resultado-concurso') : null;
+  if (cajaResultado && 'IntersectionObserver' in window) {
+    new IntersectionObserver(function (es, io) {
+      resultadoALaVista = es[es.length - 1].isIntersecting;
+      if (!resultadoALaVista && segResultado >= 10) { io.disconnect(); resultadoListo = true; }
+    }).observe(cajaResultado);
+  }
+
+  // Fichas distintas vistas en la sesion: al pasar a otra pagina despues de la cuarta
+  function contarRecorrido() {
+    var vistas = [];
+    try { vistas = JSON.parse(ssGet('fc_fichas_vistas') || '[]') || []; } catch (e) {}
+    if (vistas.length >= FICHAS_RECORRIDO && !ssGet('fc_recorrido')) {
+      ssSet('fc_recorrido', '1');
+      if (!leerAccion()) window.fcAccion('recorrido');
+    }
+    if (tipoPagina() === 'cl' && vistas.length < FICHAS_RECORRIDO && vistas.indexOf(location.pathname) === -1) {
+      vistas.push(location.pathname);
+      ssSet('fc_fichas_vistas', JSON.stringify(vistas));
+    }
+  }
+  // Para comparar los grupos del reloj: sesiones que pasaron por concursos y las que llegaron a tres paginas
+  function contarVisita() {
+    var n = parseInt(ssGet('fc_paginas') || '0', 10) + 1;
+    ssSet('fc_paginas', n);
+    if (esPaginaConcursos()) ssSet('fc_en_concursos', '1');
+    if (!ssGet('fc_en_concursos')) return;
+    contarTexto('grupo_visita_' + grupoReloj() + '_1', 'v');
+    if (n >= 3) contarTexto('grupo_tres_' + grupoReloj() + '_1', 'v');
+  }
+  var alActivar = window.fcAlActivar || function (fn) { fn(); };       // no contar paginas pre-renderizadas que nadie abrio
+  alActivar(function () { contarRecorrido(); contarVisita(); });
+
+  var mazoAvisado = false;
+  function mirarAcciones() {
+    if (finVisto && segPagina >= segMinimo) { finVisto = false; window.fcAccion(clase); }
+    if (resultadoListo) { resultadoListo = false; window.fcAccion('resultado'); }
+    if (!mazoAvisado && mazoTerminado()) { mazoAvisado = true; ultimaCapaTs = 0; window.fcAccion('flechazo'); }
+    evaluarAccion();
+  }
+
   // ---------- Arranque ----------
   crearBait();
   tiempo = parseInt(ssGet('fc_time_spent') || '0', 10);
@@ -854,6 +1053,7 @@ try {
     var correr = function () {
       evaluando = false;
       if (estadoBloq !== true) bloqueador();
+      mirarAcciones();
       evaluar('timer');
     };
     if ('requestIdleCallback' in window) requestIdleCallback(correr, { timeout: 1000 });
@@ -862,6 +1062,8 @@ try {
   setInterval(function () {
     if (document.visibilityState !== 'visible') return; // solo cuenta con la pestaña visible
     tiempo++;
+    segPagina++;
+    if (resultadoALaVista) segResultado++;
     ssSet('fc_time_spent', tiempo);
     evaluarEnIdle();
   }, 1000);
@@ -1241,6 +1443,10 @@ function fcMgPintar(el, n) {
 }
 // Registra el cambio de estado de un concurso; devuelve +1, -1 o 0. `el`: botón del listado (opcional)
 function fcMeGusta(id, antes, despues, el) {
+  if (typeof window.fcAccion === 'function' && !document.documentElement.classList.contains('fc-mazo')) {   // popup al terminar (en Flechazo, solo al final del mazo)
+    var ed = parseInt(despues, 10) || 0;
+    if (ed) window.fcAccion(ed === 2 ? 'participe' : 'favorito'); else window.fcAccion(null, ['favorito', 'participe']);
+  }
   var d = ((parseInt(despues, 10) || 0) > 0 ? 1 : 0) - ((parseInt(antes, 10) || 0) > 0 ? 1 : 0);
   if (!d || !/^[0-9]{6,25}$/.test(String(id))) return 0;
   if (d > 0 && window.fcSync && typeof window.fcSync.invitar === 'function') { try { window.fcSync.invitar(despues); } catch (e) {} }   // invitar a guardar en la nube

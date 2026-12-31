@@ -21,7 +21,10 @@
       .replace(/[^a-z0-9@]+/g, ' ').trim();
   }
   function val(it) { return it && it.valor ? (Array.isArray(it.valor) ? it.valor.join(', ') : String(it.valor)) : ''; }
-  function medir(n, p) { if (typeof fcTrack === 'function') { try { fcTrack(n, p || {}); } catch (e) {} } }
+  function medir(n, p) {
+    if (/^envio_(copiar|descargar|doc|imprimir)$/.test(n) && typeof window.fcAccion === 'function') window.fcAccion('documento');   // v10.69: popup al terminar (fc-core.js)
+    if (typeof fcTrack === 'function') { try { fcTrack(n, p || {}); } catch (e) {} }
+  }
   function toast(msg) {
     if (typeof mostrarToast === 'function') { try { mostrarToast(msg, 'success'); return; } catch (e) {} }
   }
